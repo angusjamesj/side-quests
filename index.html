@@ -22,7 +22,7 @@
     <h1 class="logo hud">Side<span>Quests</span></h1>
     <div class="lvl" title="Level"><span class="lvn hud">LVL <b id="lvl">1</b></span><span class="rank" id="rank">Errand Boy</span><div class="xpbar"><i id="xpfill"></i></div></div>
     <div class="cash hud" aria-live="polite" title="Cash">$<span id="cash">0</span></div>
-    <div class="role" role="group" aria-label="Who is using this phone?">
+    <div class="role" id="roleBox" role="group" aria-label="Who is using this phone?">
       <button id="rA" aria-pressed="true">Player 1</button>
       <button id="rB" aria-pressed="false">Player 2</button>
     </div>
@@ -57,10 +57,10 @@
 </nav>
 <div class="sheet" id="sheet" hidden><div class="sheet-in" id="sheetBody" role="dialog" aria-label="Shopping list"></div></div>
 <div class="modal" id="modal" hidden><div class="modal-in" role="alertdialog" aria-labelledby="mT"><h3 class="hud" id="mT"></h3><p id="mS"></p><div id="mX"></div><div class="acts"><button class="btn ghost" id="mNo">Cancel</button><button class="btn red" id="mOk">Confirm</button></div></div></div>
-<div class="modal" id="names" hidden><form class="modal-in names-in" id="nForm" autocomplete="off"><h3 class="hud">Who's playing?</h3><p>Pick the names the app uses for each of you. You can change them by restarting progress.</p>
-  <label for="nA">Who does the quests?</label><input type="text" id="nA" maxlength="24" required placeholder="e.g. John">
-  <label for="nB">Who sets the quests?</label><input type="text" id="nB" maxlength="24" required placeholder="e.g. Jane">
-  <div class="acts"><button class="btn" type="submit">Start playing</button></div></form></div>
+<div class="modal" id="names" hidden><form class="modal-in names-in" id="nForm" autocomplete="off"></form></div>
+<div class="modal" id="lock" hidden><form class="modal-in names-in" id="lockForm" autocomplete="off"><h3 class="hud" id="lockT">Enter the password</h3><p>This tab is locked. Enter the password to open both tabs on this phone.</p>
+  <input type="password" id="lockP" required autocomplete="current-password"><p class="err" id="lockErr" hidden>That password isn't right.</p>
+  <div class="acts"><button type="button" class="btn ghost" id="lockNo">Cancel</button><button class="btn" type="submit">Unlock</button></div></form></div>
 <div class="over" id="over" hidden role="status"><div><h3 class="hud" id="oT"></h3><p id="oS"></p></div></div>
 <div id="toastBox" aria-live="polite"></div>
 

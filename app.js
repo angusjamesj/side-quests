@@ -17,23 +17,41 @@ const IC={
 const icon=k=>`<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${IC[k]||IC.other}</svg>`;
 
 /* Pay is roughly what you'd pay someone in Melbourne to do it (Airtasker, delivery fees, café prices) */
-const QCATS=[['coffee','Food & drink'],['errand','Errands'],['home','Home'],['car','Car & lifts'],['care','Looking after her'],['shop','Shopping']];
+const QCATS=[['coffee','Food & drink'],['errand','Errands'],['home','Home'],['car','Car & lifts'],['care','Looking after them'],['shop','Shopping']];
 const LIB=[
- ['coffee','Bring her coffee',8],['coffee','Breakfast in bed',25],['coffee','Pick up takeaway',12],['coffee','Cook dinner tonight',40],['coffee','Bake something sweet',25],['coffee','Pack her lunch',12],['coffee','Make her a smoothie',8],['coffee','Hot chocolate delivery',8],
- ['errand','Pick up her dry cleaning',15],['errand','Post office run',12],['errand','Pharmacy run',12],['errand','Return a parcel',12],['errand','Collect a parcel',12],['errand','Drop off library books',10],['errand','Book her an appointment',8],
+ ['coffee','Bring them coffee',8],['coffee','Breakfast in bed',25],['coffee','Pick up takeaway',12],['coffee','Cook dinner tonight',40],['coffee','Bake something sweet',25],['coffee','Pack their lunch',12],['coffee','Make them a smoothie',8],['coffee','Hot chocolate delivery',8],
+ ['errand','Pick up their dry cleaning',15],['errand','Post office run',12],['errand','Pharmacy run',12],['errand','Return a parcel',12],['errand','Collect a parcel',12],['errand','Drop off library books',10],['errand','Book them an appointment',8],
  ['home','Build furniture',80],['home','Do the dishes',15],['home','Do a load of laundry',15],['home','Fold and put away laundry',15],['home','Vacuum the house',25],['home','Clean the bathroom',35],['home','Change the sheets',15],['home','Take out the bins',5],['home','Hang a picture or shelf',30],['home','Fix something broken',40],['home','Mow the lawn',40],['home','Deep clean the kitchen',50],['home','Kill the spider',5],['home','Water the plants',8],
- ['car','Pick her up',20],['car','Airport drop-off',60],['car','Fill up the car',15],['car','Wash the car',30],['car','Be the designated driver',40],
- ['care','Foot rub (15 min)',20],['care','Run her a bath',10],['care','Plan a date night',40],['care','Write her a love note',10],['care','Tech support',10],['care','Sit through her show with her',15],['care','Carry the shopping bags',8],
- ['shop','Buy her flowers',15],['shop','Snack run',10],['shop','Get her favourite chocolate',8],['shop','Grocery run',20],['shop','Find her a gift for someone',30]];
+ ['car','Pick them up',20],['car','Airport drop-off',60],['car','Fill up the car',15],['car','Wash the car',30],['car','Be the designated driver',40],
+ ['care','Foot rub (15 min)',20],['care','Run them a bath',10],['care','Plan a date night',40],['care','Write them a love note',10],['care','Tech support',10],['care','Watch their show with them',15],['care','Carry the shopping bags',8],
+ ['shop','Buy them flowers',15],['shop','Snack run',10],['shop','Get their favourite chocolate',8],['shop','Grocery run',20],['shop','Find a gift for someone',30]];
+
+/* Single-player quest library: things you'd set yourself */
+const SOLO_QCATS=[['coffee','Food'],['home','Home'],['errand','Errands'],['care','Health & self-care'],['game','Work & study'],['shop','Shopping']];
+const SOLO_LIB=[
+ ['coffee','Cook a proper dinner',20],['coffee','Meal prep for the week',35],['coffee','Pack lunch',8],['coffee','Try a new recipe',25],['coffee','Skip takeaway today',10],
+ ['home','Do the dishes',15],['home','Load of laundry',15],['home','Fold and put away laundry',15],['home','Vacuum the house',25],['home','Clean the bathroom',35],['home','Change the sheets',15],['home','Take out the bins',5],['home','Declutter one drawer or shelf',15],['home','Deep clean the kitchen',50],['home','Water the plants',5],
+ ['errand','Post office run',12],['errand','Pharmacy run',12],['errand','Return a parcel',12],['errand','Book that appointment',8],['errand','Pay a bill',5],['errand','Fill up the car',10],['errand','Wash the car',25],
+ ['care','30-minute walk',10],['care','Gym session',20],['care','Go for a run',20],['care','Stretch or yoga (20 min)',10],['care','Drink 2 litres of water',5],['care','Early night',8],['care','Read for 30 minutes',8],['care','Call a friend or family',8],['care','No phone for an hour',10],
+ ['game','Finish a work task',20],['game','Study session (1 hour)',15],['game','Clear the inbox',10],['game','Update the budget',15],['game','Practise a skill (30 min)',10],
+ ['shop','Grocery run',20],['shop','Buy a birthday present',20],['shop','Return something you don\'t need',10]];
+const qcats=()=>SOLO()?SOLO_QCATS:QCATS,qlib=()=>SOLO()?SOLO_LIB:LIB;
 
 /* Rewards are priced against the quests above. A busy week earns about $100–150 */
-const RCATS=[['care','Sweet'],['game','Freedom'],['date','Treats'],['flame','Spicy']];
+const RCATS=[['care','Sweet'],['game','Freedom'],['date','Treats'],['flame','Romance']];
 const SHOP=[
- ['care','Head scratches during a movie',15,1],['care','You pick the movie',10,1],['care','You pick dinner, no veto',20,1],['care','Breakfast in bed, made for you',25,2],['care','Lazy sleep-in, she does the morning',30,2],['care','She cooks your favourite dinner',40,3],['care','Back massage (30 min)',60,4],
- ['game','Skip one chore',15,1],['game','Guilt-free gaming night',40,2],['game','Win one argument',50,3],['game','Boys\' night pass',60,3],['game','Full day off from quests',100,5],
- ['date','She shouts you lunch',30,2],['date','She pays for dinner out',80,4],['date','She plans a surprise date',90,5],['date','Weekend away, she plans it',300,8],
- ['flame','Shower together',40,2],['flame','A spicy photo, just for you',50,3],['flame','Full-body massage, no clothes',90,4],['flame','Wake-up surprise',120,5],['flame','Lingerie of your choice',120,6],
- ['flame','You call the shots tonight',150,7],['flame','Dress-up night, your pick',150,8],['flame','Try something new (agreed together)',200,9],['flame','Your wildest request (she can veto)',250,10]];
+ ['care','Head scratches during a movie',15,1],['care','You pick the movie',10,1],['care','You pick dinner, no veto',20,1],['care','Breakfast in bed, made for you',25,2],['care','Lazy sleep-in, they do the morning',30,2],['care','Your favourite dinner, cooked for you',40,3],['care','Back massage (30 min)',60,4],
+ ['game','Skip one chore',15,1],['game','Guilt-free gaming night',40,2],['game','Win one argument',50,3],['game','Night out with friends pass',60,3],['game','Full day off from quests',100,5],
+ ['date','Lunch on them',30,2],['date','Dinner out, their shout',80,4],['date','A surprise date they plan',90,5],['date','Weekend away, they plan it',300,8],
+ ['flame','Bubble bath for two',40,2],['flame','A handwritten love letter',50,3],['flame','Full-body massage (1 hour)',90,4],['flame','Breakfast and cuddles in bed',120,5],['flame','Outfit of your choice for date night',120,6],
+ ['flame','You plan the whole evening',150,7],['flame','Themed dress-up date',150,8],['flame','Try a brand-new date idea together',200,9],['flame','Wildcard date request (they can veto)',250,10]];
+/* Single-player: rewards you give yourself */
+const SOLO_CATS=[['care','Treat yourself'],['game','Free time'],['date','Bigger treats'],['flame','Splurge']];
+const SOLO_SHOP=[
+ ['care','Fancy coffee',6,1],['care','Favourite snack or dessert',8,1],['care','Long bath or shower, phone off',10,1],['care','Sleep in, no alarm',20,2],['care','Takeaway night',25,2],['care','Book a massage',90,5],
+ ['game','One hour of gaming, guilt-free',10,1],['game','Movie or series night',15,1],['game','Skip one chore',15,2],['game','Lazy day, no plans',60,4],['game','Full day off from quests',100,5],
+ ['date','New book or game',40,3],['date','Meal out somewhere nice',70,4],['date','Concert or event ticket',120,6],['date','Day trip',150,7],
+ ['flame','Something off your wishlist',200,6],['flame','New gadget or gear',300,8],['flame','Weekend getaway',500,10]];
 /* XP: each passed quest gives its pay in XP plus 5. A busy week is about 150 XP */
 const LEVELS=[0,40,110,220,370,570,820,1130,1500,1950];
 const RANKS=['Errand Boy','Delivery Guy','Handyman','Reliable','Boyfriend Material','Keeper','Legend','Husband Material','Icon','Main Character'];
@@ -63,8 +81,14 @@ const inviteLink=()=>location.origin+location.pathname+'?g='+encodeURIComponent(
 let role=ls.get('sq-role','angus'),tab=null,screen='home',spicy=ls.get('sq-spicy',false);
 let S={title:'',items:[],note:'',pay:''},sheetId=null,sheetShown=new Set();
 let SEE=ls.get('sq-see',false);
-let N=null; // player names, shared in the game's meta/names document
-const NA=()=>N?.doer||'Player 1',NB=()=>N?.giver||'Player 2';
+let N=null; // game setup, shared in meta/names: {mode, doer, giver, pw}
+const SOLO=()=>N?.mode==='solo';
+const NA=()=>N?.doer||'Player 1',NB=()=>SOLO()?'Future you':(N?.giver||'Player 2');
+/* Player 2's tab is locked behind their password. The device remembers an unlock until the password changes. */
+const DEV_HASH='b65e92543fe98568788953246cdcdb14238f065a596ef67baf3f1f050baad4a8';
+let DEV=ls.get('sq-dev',false),wantP2=new URLSearchParams(location.search).get('r')==='blaise';
+const canP2=()=>!SOLO()&&(DEV||(!!N?.pw&&ls.get('sq-unlock','')===N.pw));
+async function sha(t){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
 let THEME=ls.get('sq-theme',{follow:true,mode:'light'}),UI=ls.get('sq-ui',100),SHARE=ls.get('sq-share',true),lastShare=null;
 let D={quests:[],orders:[],shop:[],places:[],presence:[],meta:[]},metaLoaded=false,store=null,selId=null,prev=null,me=null,picking=null,fitted=false,mapReady=false,inArea=null,warned=false;
 let P={name:'',icon:'p-home',lat:null,lng:null,q:'',results:[]};
@@ -83,7 +107,7 @@ function applyTheme(){
  if(was!==dark&&typeof map!=='undefined'&&MAPSTYLE==='vi')restyle();
 }
 MQ.addEventListener?.('change',()=>{if(THEME.follow)applyTheme()});
-function restyle(){mapReady=false;map.setStyle(gtaStyle(),{diff:false})}
+function restyle(){mapReady=false;map.setStyle(buildStyle(),{diff:false})}
 function applyUI(){document.documentElement.style.setProperty('--ui',UI/100)}
 /* keep the page scrollable past the bottom bar, whatever its real height (notch, UI size) */
 const navRO=new ResizeObserver(()=>document.documentElement.style.setProperty('--navh',document.querySelector('.bnav').getBoundingClientRect().height+'px'));
@@ -172,8 +196,8 @@ function drawPoi(id){
  x.save();x.translate(14,14);x.scale(1.8,1.8);x.strokeStyle=col;x.lineWidth=2.1;x.lineCap='round';x.lineJoin='round';x.stroke(new Path2D(d));x.restore();
  return x.getImageData(0,0,S,S);
 }
-/* Map styles. Default is our take on the GTA 6 pause map (lavender blocks, white roads with outlines,
-   bright water and parks); San Andreas is the old tan radar map; GTA 5 is the dark grey pause map. */
+/* Map styles. Default: lavender blocks, white outlined roads, bright water and parks.
+   Desert: a sun-baked tan radar look. Midnight: a dark grey city map. */
 const PAL={
  vi:{bg:'#b7c0e6',res:'#adb7e0',com:'#a6b0dc',ind:'#9fa8d2',park:'#93cf8a',wood:'#7fbf78',sand:'#f2e4b8',water:'#5fa8f0',waterline:'#4a8fdc',bld:'#9aa5d6',
      path:'#d9def3',rail:'#8690c4',minor:'#f0f2fb',minorC:'#9aa4d2',major:'#ffffff',majorC:'#8992c6',motor:'#ffffff',motorC:'#7a83bb',road:'#2c335e',place:'#1c2148',halo:'#eef1fb'},
@@ -186,7 +210,7 @@ const PAL={
 let MAPSTYLE=ls.get('sq-mapstyle','vi');
 const pal=()=>MAPSTYLE==='vi'?(dark?PAL.viN:PAL.vi):PAL[MAPSTYLE];
 function mix(a,b,t){const p=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));const x=p(a),y=p(b);return '#'+x.map((v,i)=>Math.round(v+(y[i]-v)*t).toString(16).padStart(2,'0')).join('')}
-function gtaStyle(){
+function buildStyle(){
  const c=pal(),night=MAPSTYLE==='v'||(MAPSTYLE==='vi'&&dark);
  const cls=v=>['match',['get','class'],v,true,false];
  const w=(a,b,c2)=>['interpolate',['exponential',1.6],['zoom'],10,a,15,b,18,c2];
@@ -229,7 +253,7 @@ function gtaStyle(){
 }
 const ML=window.maplibregl;
 let TILT=ls.get('sq-3d',true);
-const map=new ML.Map({container:'map',style:gtaStyle(),center:[MELB[1],MELB[0]],zoom:15,pitch:TILT?55:0,maxPitch:65,attributionControl:{compact:true},dragRotate:true,pitchWithRotate:true,touchPitch:true});
+const map=new ML.Map({container:'map',style:buildStyle(),center:[MELB[1],MELB[0]],zoom:15,pitch:TILT?55:0,maxPitch:65,attributionControl:{compact:true},dragRotate:true,pitchWithRotate:true,touchPitch:true});
 map.on('styleimagemissing',e=>{if(POIS[e.id]&&!map.hasImage(e.id))map.addImage(e.id,drawPoi(e.id),{pixelRatio:2})});
 applyTheme();applyUI();
 const go=(ll,z)=>map.flyTo({center:[ll[1],ll[0]],zoom:z,speed:1.4});
@@ -447,7 +471,7 @@ const put=(c,o)=>Promise.resolve(store.put(c,o)).catch(err);
 const patch=(c,id,p)=>Promise.resolve(store.patch(c,id,p)).catch(err);
 const del=(c,id)=>Promise.resolve(store.del(c,id)).catch(err);
 function err(e){setSync('Couldn\'t save: '+(e&&e.message||'try again'))}
-function setSync(t){$('sync').innerHTML=`<span>${esc(t)}</span>${game?`<button id="invite">Invite ${esc(role==='angus'?NB():NA())}</button>`:''}`}
+function setSync(t){$('sync').innerHTML=`<span>${esc(t)}</span>${game&&!SOLO()?`<button id="invite">Invite ${esc(role==='angus'?NB():NA())}</button>`:''}`}
 
 async function connect(){
  if(!firebaseConfig){store=local;metaLoaded=true;D={quests:[],orders:[],shop:[],places:[],presence:[],meta:[],...ls.get('sq-local-'+game,{})};setSync('Test mode: saved on this phone only');onData();return}
@@ -473,14 +497,17 @@ async function connect(){
 /* ---------- reacting to the other phone ---------- */
 function onData(){
  N=D.meta.find(x=>x.id==='names')||null;
- $('rA').textContent="I'm "+NA();$('rB').textContent="I'm "+NB();
+ $('rA').textContent="I'm "+NA();$('rB').textContent=(canP2()?'':'🔒 ')+"I'm "+NB();
+ document.getElementById('roleBox').hidden=SOLO();
+ if(metaLoaded&&role==='blaise'&&!canP2()){role='angus';ls.set('sq-role','angus');$('rA').setAttribute('aria-pressed','true');$('rB').setAttribute('aria-pressed','false')}
+ if(metaLoaded&&wantP2&&N?.pw&&!SOLO()){wantP2=false;if(!canP2())openLock()}
  if($('invite'))$('invite').textContent='Invite '+(role==='angus'?NB():NA());
- if(metaLoaded&&!N&&game)askNames();else if(N)$('names').hidden=true;
+ if(metaLoaded&&game){if(!N)askSetup('full');else if(!SOLO()&&!N.pw)askSetup('pw');else if(setupKind!=='upgrade')$('names').hidden=true}
  const now={};D.quests.forEach(q=>now['q'+q.id]=q.status);D.orders.forEach(o=>now['o'+o.id]=o.status);
  if(prev){
   for(const q of D.quests){const was=prev['q'+q.id];if(was&&was!==q.status){
-   if(q.status==='wasted'&&role==='angus')over('dead','Wasted',q.title+' · −'+money(pay(q)*FINE));
-   if(q.status==='done'&&role==='blaise')toast('Mission passed',q.title);}}
+   if(q.status==='wasted'&&role==='angus')over('dead','Quest failed',q.title+' · −'+money(pay(q)*FINE));
+   if(q.status==='done'&&role==='blaise')toast('Quest complete',q.title);}}
   for(const o of D.orders){const was=prev['o'+o.id];
    if(!was&&role==='blaise'&&o.createdAt>BOOT)toast(NA()+' bought a favour',o.title+' · '+money(o.cost));
    if(was&&was!==o.status&&role==='angus'){if(o.status==='delivered')toast('Favour delivered',o.title);if(o.status==='declined')toast('Favour declined, refunded',o.title)}}
@@ -492,7 +519,7 @@ function onData(){
 }
 
 /* ---------- rendering ---------- */
-const STL={new:'New',active:'Accepted',done:'Passed',wasted:'Wasted',pending:'To deliver',delivered:'Delivered',declined:'Declined'};
+const STL={new:'New',active:'Accepted',done:'Complete',wasted:'Failed',pending:'To deliver',pendingSolo:'To claim',delivered:'Delivered',declined:'Declined'};
 const ago=t=>{const m=Math.round((Date.now()-t)/60000);return m<1?'just now':m<60?m+' min ago':m<1440?Math.round(m/60)+' h ago':Math.round(m/1440)+' d ago'};
 const openQ=()=>D.quests.filter(q=>q.status==='new'||q.status==='active').sort((a,b)=>b.createdAt-a.createdAt);
 function qItem(q,acts){
@@ -504,14 +531,15 @@ function qItem(q,acts){
  ${q.note?`<p class="note">${esc(q.note)}</p>`:''}${q.items?.length?`<button class="btn ghost listbtn" data-sheet="${esc(q.id)}">🛒 Shopping list · ${q.items.filter(i=>i.done).length}/${q.items.length}</button>`:''}${acts?`<div class="acts">${acts}</div>`:''}</div>${amt}</div>`}
 function oItem(o,acts){
  return `<div class="item" data-k="orders" data-id="${esc(o.id)}"><div class="ico">${icon(o.cat)}</div><div>
- <p class="it hud">${esc(o.title)}</p><p class="meta"><span class="st-chip c-${esc(o.status)}">${STL[o.status]||''}</span>${o.custom?'Custom request · ':''}${ago(o.createdAt)}</p>
+ <p class="it hud">${esc(o.title)}</p><p class="meta"><span class="st-chip c-${esc(o.status)}">${SOLO()&&o.status==='pending'?'To claim':SOLO()&&o.status==='delivered'?'Claimed':STL[o.status]||''}</span>${o.custom?'Custom request · ':''}${ago(o.createdAt)}</p>
  ${acts?`<div class="acts">${acts}</div>`:''}</div><span class="price${o.status==='declined'?'':' neg'}">${o.status==='declined'?'refunded':'−'+money(o.cost)}</span></div>`}
 const none=t=>`<div class="none">${t}</div>`;
 
-const TABS={angus:[['log','Quest log'],['orders','My favours']],blaise:[['post','Post a quest'],['slist','Shopping list'],['mine','Her quests'],['deliver','Favours to deliver']]};
+const TABS={solo:[['log','Quest log'],['post','New quest'],['slist','Shopping list'],['orders','My rewards']],angus:[['log','Quest log'],['orders','My favours']],blaise:[['post','Post a quest'],['slist','Shopping list'],['mine','My quests'],['deliver','Favours to deliver']]};
+const tabKey=()=>SOLO()?'solo':role;
 function renderTabs(){
  const badge={log:D.quests.filter(q=>q.status==='new').length,deliver:D.orders.filter(o=>o.status==='pending').length};
- $('tabs').innerHTML=TABS[role].map(([k,n])=>`<button class="tab" role="tab" data-tab="${k}" aria-selected="${tab===k}">${n}${badge[k]?`<span class="n">${badge[k]}</span>`:''}</button>`).join('');
+ $('tabs').innerHTML=TABS[tabKey()].map(([k,n])=>`<button class="tab" role="tab" data-tab="${k}" aria-selected="${tab===k}">${n}${badge[k]?`<span class="n">${badge[k]}</span>`:''}</button>`).join('');
 }
 function renderMap(){
  pins.forEach(m=>m.remove());pins=[];
@@ -541,35 +569,34 @@ function renderCard(){
 }
 
 function vLog(open,fin){
- return `<h2 class="hud">Quest log</h2><p class="sub">Accept a quest, do it, then mark it passed to get paid. A wasted quest costs you a quarter of its pay.</p>
- <div class="list">${open.length?open.map(q=>qItem(q,(hasLL(q)?`<button class="btn ghost" data-nav="${esc(q.id)}">${NAV.qid===q.id?'Waypoint set':'Waypoint'}</button>`:'')+(q.status==='new'?`<button class="btn" data-do="accept">Accept quest</button>`:`<button class="btn cashb" data-do="pass">Mission passed</button>`))).join(''):none('No active quests. Enjoy the free roam.')}</div>
+ return `<h2 class="hud">Quest log</h2><p class="sub">${SOLO()?'Do a quest, then mark it complete to get paid.':'Accept a quest, do it, then mark it complete to get paid.'} A failed quest costs you a quarter of its pay.</p>
+ <div class="list">${open.length?open.map(q=>qItem(q,(hasLL(q)?`<button class="btn ghost" data-nav="${esc(q.id)}">${NAV.qid===q.id?'Waypoint set':'Waypoint'}</button>`:'')+(q.status==='new'?`<button class="btn" data-do="accept">Accept quest</button>`:`<button class="btn cashb" data-do="pass">Complete quest</button>`+(SOLO()?'<button class="btn ghost" data-do="waste">Give up</button>':'')))).join(''):none(SOLO()?'No quests yet. Add one from New quest.':'No active quests. Enjoy the free roam.')}</div>
  <h3 class="hud">Finished</h3><div class="list">${fin.length?fin.map(q=>qItem(q,'')).join(''):none('Nothing finished yet.')}</div>`;
 }
-const allShop=()=>SHOP.map(([cat,title,cost,lv],i)=>({id:'s'+i,cat,title,cost,lv})).concat(D.shop.map(s=>({...s,custom:true})));
+const allShop=()=>(SOLO()?SOLO_SHOP:SHOP).map(([cat,title,cost,lv],i)=>({id:'s'+i,cat,title,cost,lv})).concat(D.shop.map(s=>({...s,custom:true})));
 function shopCards(items,L){
  return items.map(it=>{const lv=it.lv||1,locked=L.lvl<lv,poor=L.bal<it.cost;
   const btn=locked?`<button class="btn ghost" disabled>🔒 Unlocks at level ${lv}</button>`:`<button class="btn cashb" data-do="buy" ${poor?'disabled':''}>${poor?'Need '+money(it.cost-L.bal)+' more':'Buy'}</button>`;
   return `<div class="item${locked?' locked':''}" data-shop="${esc(it.id)}"><div class="ico">${icon(it.cat)}</div><div><p class="it hud">${esc(it.title)}</p>
-  <p class="meta">${lv>1?'Level '+lv+(it.custom?' · ':''):''}${it.custom?'Added by '+esc(NB()):''}</p><div class="acts">${btn}</div></div><span class="price">${money(it.cost)}</span></div>`}).join('');
+  <p class="meta">${lv>1?'Level '+lv+(it.custom?' · ':''):''}${it.custom?(SOLO()?'Your reward':'Added by '+esc(NB())):''}</p><div class="acts">${btn}</div></div><span class="price">${money(it.cost)}</span></div>`}).join('');
 }
 function vShop(L){
  const items=allShop();
- let h=`<h2 class="hud">Rewards shop</h2><p class="sub">Spend what you've earned on favours from ${esc(NB())}. They deliver them and marks them done.</p>
+ let h=`<h2 class="hud">Rewards shop</h2><p class="sub">${SOLO()?'Spend what you\'ve earned on rewards for yourself. Add your own below.':'Spend what you\'ve earned on favours from '+esc(NB())+'. They deliver them and mark them done.'}</p>
  <div class="lvcard"><b class="hud">Level ${L.lvl} · ${L.rank}</b><div class="xpbar big"><i style="width:${L.pct}%"></i></div><span>${L.nxt?`${L.xp} / ${L.nxt} XP · ${L.nxt-L.xp} XP to level ${L.lvl+1}`:`${L.xp} XP · max level`}</span></div>
  <div class="ledger"><div><b class="price">${money(L.bal)}</b><span>to spend</span></div><div><b>${money(L.earned)}</b><span>earned</span></div><div><b>${money(L.spent+L.fines)}</b><span>spent and fined</span></div></div>`;
- for(const [k,n] of RCATS){
-  if(k==='flame'){h+=`<div class="spice"><span class="hud"><b>Spicy</b> · 18+, for the two of you</span><button class="btn ${spicy?'ghost':''}" style="${spicy?'color:#fff;border-color:#fff6':''}" data-do="spice">${spicy?'Hide':'Show'}</button></div>`;if(!spicy)continue}
-  else h+=`<h3 class="hud">${n}</h3>`;
-  h+=`<div class="list">${shopCards(items.filter(i=>i.cat===k).sort((a,b)=>(a.lv||1)-(b.lv||1)||a.cost-b.cost),L)}</div>`;
+ for(const [k,n] of (SOLO()?SOLO_CATS:RCATS)){
+  h+=`<h3 class="hud">${n}</h3><div class="list">${shopCards(items.filter(i=>i.cat===k).sort((a,b)=>(a.lv||1)-(b.lv||1)||a.cost-b.cost),L)}</div>`;
  }
- h+=`<h3 class="hud">Request a custom favour</h3><form class="box" id="customForm"><div><label for="cT">What do you want?</label><input type="text" id="cT" maxlength="70" required placeholder="Watch the footy with me, no complaints"></div>
+ if(SOLO())h+=`<h3 class="hud">Add your own reward</h3>`+rewardForm(L)+customList();
+ else h+=`<h3 class="hud">Request a custom favour</h3><form class="box" id="customForm"><div><label for="cT">What do you want?</label><input type="text" id="cT" maxlength="70" required placeholder="Watch the footy with me, no complaints"></div>
  <div><label for="cC">What you'll pay</label><div class="money"><input type="number" id="cC" min="1" max="5000" inputmode="numeric" required placeholder="40"></div><p class="hint">${esc(NB())} can turn it down, and you'll get the cash back.</p></div>
  <div><button class="btn cashb" type="submit">Send request</button></div></form>`;
  return h;
 }
 function vOrders(){
  const os=[...D.orders].sort((a,b)=>b.createdAt-a.createdAt);
- return `<h2 class="hud">My favours</h2><p class="sub">Favours you've bought. ${esc(NB())} marks them delivered.</p><div class="list">${os.length?os.map(o=>oItem(o,'')).join(''):none('Nothing bought yet. Do some quests, then hit the shop.')}</div>`;
+ return `<h2 class="hud">${SOLO()?'My rewards':'My favours'}</h2><p class="sub">${SOLO()?'Rewards you\'ve bought. Mark one claimed once you\'ve enjoyed it.':'Favours you\'ve bought. '+esc(NB())+' marks them delivered.'}</p><div class="list">${os.length?os.map(o=>oItem(o,SOLO()&&o.status==='pending'?'<button class="btn cashb" data-do="deliver">Mark claimed</button>':'')).join(''):none('Nothing bought yet. Do some quests, then hit the shop.')}</div>`;
 }
 function vPlaces(){
  const res=P.results.length?`<div class="results">${P.results.map((r,i)=>`<button type="button" data-pres="${i}">${esc(r.name)}</button>`).join('')}</div>`:'';
@@ -594,25 +621,26 @@ function locBlock(){
 /* Shopping list: Blaise types every item herself; it goes to Angus as one shopping quest with a checklist */
 const slPay=()=>Math.max(15,10+S.items.length*2);
 function vSList(){
- return `<h2 class="hud">Shopping list</h2><p class="sub">Add each item, then send it as one shopping quest. ${esc(NA())} gets a checklist, and it pops up when he walks into the shop's mission area.</p>
+ return `<h2 class="hud">Shopping list</h2><p class="sub">Add each item, then send it as one shopping quest. ${SOLO()?'You get':esc(NA())+' gets'} a checklist, and it pops up when he walks into the shop's mission area.</p>
  <form class="box" id="sform" autocomplete="off">
   <div><label for="sT">List name</label><input type="text" id="sT" maxlength="50" placeholder="Big shop" value="${esc(S.title)}"></div>
   <div><label for="sI">Items</label><div class="where"><input type="text" id="sI" maxlength="60" placeholder="Oat milk (the barista one)" enterkeyhint="done"><button type="button" class="btn ghost" data-do="sadd">Add</button></div>
    <ul class="slist">${S.items.map((t,i)=>`<li><span>${esc(t)}</span><button type="button" data-sdel="${i}" aria-label="Remove ${esc(t)}">×</button></li>`).join('')}</ul>
    ${S.items.length?`<p class="hint">${S.items.length} item${S.items.length>1?'s':''}</p>`:'<p class="hint">No items yet.</p>'}</div>
-  <div><label for="sN">Note for ${esc(NA())}</label><textarea id="sN" maxlength="200" placeholder="Check the use-by dates">${esc(S.note)}</textarea></div>
+  <div><label for="sN">${SOLO()?'Note':'Note for '+esc(NA())}</label><textarea id="sN" maxlength="200" placeholder="Check the use-by dates">${esc(S.note)}</textarea></div>
   <div><label for="fQ">Which shop</label>${locBlock()}<p class="hint">Optional, but the list only pops up automatically if the quest has a location.</p></div>
   <div><label for="sM">Pay</label><div class="money"><input type="number" id="sM" min="1" max="2000" inputmode="numeric" value="${esc(S.pay||slPay())}"></div><p class="hint">Suggested ${money(slPay())} for ${S.items.length} item${S.items.length===1?'':'s'}.</p></div>
-  <div><button class="btn" type="submit" ${S.items.length?'':'disabled'}>Send list to ${esc(NA())}</button></div></form>`;
+  <div><button class="btn" type="submit" ${S.items.length?'':'disabled'}>${SOLO()?'Save list':'Send list to '+esc(NA())}</button></div></form>`;
 }
 function vPost(){
- const lib=LIB.filter(l=>l[0]===F.lc);
- return `<h2 class="hud">Post a quest for ${esc(NA())}</h2><p class="sub">Pick one from the list or write your own. Pay is roughly what you'd pay someone to do it.</p>
- <div class="chips" style="margin-bottom:12px">${QCATS.map(([k,n])=>`<button class="chip" data-lc="${k}" aria-pressed="${F.lc===k}">${icon(k)}${n}</button>`).join('')}</div>
+ if(!qcats().some(c=>c[0]===F.lc))F.lc=qcats()[0][0];
+ const lib=qlib().filter(l=>l[0]===F.lc);
+ return `<h2 class="hud">${SOLO()?'New quest':'Post a quest for '+esc(NA())}</h2><p class="sub">Pick one from the list or write your own. Pay is roughly what you'd pay someone to do it.</p>
+ <div class="chips" style="margin-bottom:12px">${qcats().map(([k,n])=>`<button class="chip" data-lc="${k}" aria-pressed="${F.lc===k}">${icon(k)}${n}</button>`).join('')}</div>
  <div class="lib">${lib.map(([c,t,p])=>`<button data-lib="${esc(t)}" aria-pressed="${F.pick===t}"><span>${esc(t)}</span><span class="price">${money(p)}</span></button>`).join('')}<button data-lib="" aria-pressed="${F.pick===''}"><span>Write your own…</span><span class="price">$?</span></button></div>
  <form class="box" id="qform" autocomplete="off">
   <div><label for="fT">Quest</label><input type="text" id="fT" maxlength="60" required placeholder="Bring her coffee" value="${esc(F.title)}"></div>
-  <div><label for="fN">Note for ${esc(NA())}</label><textarea id="fN" maxlength="200" placeholder="Iced americano please. I'm so tired">${esc(F.note)}</textarea></div>
+  <div><label for="fN">${SOLO()?'Note':'Note for '+esc(NA())}</label><textarea id="fN" maxlength="200" placeholder="Iced americano please. I'm so tired">${esc(F.note)}</textarea></div>
   <div><label for="fQ">Where</label>
    ${locBlock()}${F.lat==null?'<p class="hint">Optional. Leave it empty for jobs at home.</p>':''}
   </div>
@@ -622,31 +650,32 @@ function vPost(){
 }
 function vMine(open,fin){
  const all=[...open,...fin];
- return `<h2 class="hud">Your quests</h2><p class="sub">Mark a quest Wasted if he blew it. He's fined a quarter of the pay.</p><div class="list">${all.length?all.map(q=>qItem(q,(q.status==='new'||q.status==='active')?`<button class="btn red" data-do="waste">Wasted</button><button class="btn ghost" data-do="del">Cancel</button>`:`<button class="btn ghost" data-do="del">Remove</button>`)).join(''):none('No quests yet.')}</div>`;
+ return `<h2 class="hud">Your quests</h2><p class="sub">Mark a quest failed if it wasn't done properly. That costs a quarter of the pay.</p><div class="list">${all.length?all.map(q=>qItem(q,(q.status==='new'||q.status==='active')?`<button class="btn red" data-do="waste">Mark failed</button><button class="btn ghost" data-do="del">Cancel</button>`:`<button class="btn ghost" data-do="del">Remove</button>`)).join(''):none('No quests yet.')}</div>`;
 }
 function vDeliver(){
  const os=[...D.orders].sort((a,b)=>(a.status==='pending'?0:1)-(b.status==='pending'?0:1)||b.createdAt-a.createdAt);
- return `<h2 class="hud">Favours to deliver</h2><p class="sub">Things ${esc(NA())} has paid for. Decline one to refund him.</p><div class="list">${os.length?os.map(o=>oItem(o,o.status==='pending'?`<button class="btn cashb" data-do="deliver">Delivered</button><button class="btn ghost" data-do="decline">Decline</button>`:'')).join(''):none('Nothing owed. For now.')}</div>`;
+ return `<h2 class="hud">Favours to deliver</h2><p class="sub">Things ${esc(NA())} has paid for. Decline one to refund it.</p><div class="list">${os.length?os.map(o=>oItem(o,o.status==='pending'?`<button class="btn cashb" data-do="deliver">Delivered</button><button class="btn ghost" data-do="decline">Decline</button>`:'')).join(''):none('Nothing owed. For now.')}</div>`;
 }
-function vRewards(L){
- return `<h2 class="hud">Shop items</h2><p class="sub">Add your own rewards for ${esc(NA())} to save up for. He has ${money(L.bal)} right now.</p>
- <form class="box" id="rform"><div><span class="lbl">Section</span><div class="chips">${RCATS.map(([k,n])=>`<button type="button" class="chip" data-rc="${k}" aria-pressed="${R.cat===k}">${icon(k)}${n}</button>`).join('')}</div></div>
- <div class="row2"><div><label for="rT">Reward</label><input type="text" id="rT" maxlength="70" required placeholder="Movie night, my treat" value="${esc(R.title)}"></div>
+function rewardForm(L){
+ return `<form class="box" id="rform"><div><span class="lbl">Section</span><div class="chips">${(SOLO()?SOLO_CATS:RCATS).map(([k,n])=>`<button type="button" class="chip" data-rc="${k}" aria-pressed="${R.cat===k}">${icon(k)}${n}</button>`).join('')}</div></div>
+ <div class="row2"><div><label for="rT">Reward</label><input type="text" id="rT" maxlength="70" required placeholder="${SOLO()?'New sneakers':'Movie night, my treat'}" value="${esc(R.title)}"></div>
  <div><label for="rC">Price</label><div class="money"><input type="number" id="rC" min="1" max="5000" inputmode="numeric" required placeholder="35" value="${esc(R.cost)}"></div></div></div>
- <div><span class="lbl">Unlocks at level</span><div class="chips">${[1,2,3,4,5,6,7,8,9,10].map(n=>`<button type="button" class="chip" data-rl="${n}" aria-pressed="${R.lv===n}">${n}</button>`).join('')}</div><p class="hint">${esc(NA())} is level ${L.lvl} right now.</p></div>
- <div><button class="btn" type="submit">Add to shop</button></div></form>
- <h3 class="hud">Your added rewards</h3><div class="list">${D.shop.length?D.shop.map(s=>`<div class="item" data-k="shop" data-id="${esc(s.id)}"><div class="ico">${icon(s.cat)}</div><div><p class="it hud">${esc(s.title)}</p><p class="meta">Level ${s.lv||1}</p><div class="acts"><button class="btn ghost" data-do="del">Remove</button></div></div><span class="price">${money(s.cost)}</span></div>`).join(''):none('None yet. The built-in shop has '+SHOP.length+' rewards.')}</div>`;
+ <div><span class="lbl">Unlocks at level</span><div class="chips">${[1,2,3,4,5,6,7,8,9,10].map(n=>`<button type="button" class="chip" data-rl="${n}" aria-pressed="${R.lv===n}">${n}</button>`).join('')}</div><p class="hint">${SOLO()?'You are':esc(NA())+' is'} level ${L.lvl} right now.</p></div>
+ <div><button class="btn" type="submit">Add to shop</button></div></form>`}
+function customList(){return `<h3 class="hud">${SOLO()?'Your rewards':'Your added rewards'}</h3><div class="list">${D.shop.length?D.shop.map(s=>`<div class="item" data-k="shop" data-id="${esc(s.id)}"><div class="ico">${icon(s.cat)}</div><div><p class="it hud">${esc(s.title)}</p><p class="meta">Level ${s.lv||1}</p><div class="acts"><button class="btn ghost" data-do="del">Remove</button></div></div><span class="price">${money(s.cost)}</span></div>`).join(''):none('None added yet.')}</div>`}
+function vRewards(L){
+ return `<h2 class="hud">Shop items</h2><p class="sub">Add your own rewards for ${esc(NA())} to save up for. They have ${money(L.bal)} right now.</p>`+rewardForm(L)+customList();
 }
 
 function angusWhere(){
  const p=D.presence.find(x=>x.id==='angus');
- if(!p||!p.addr)return `<div class="whereis"><b class="hud">Where's ${esc(NA())}</b><span>No location shared yet. It updates while he has the app open.</span></div>`;
+ if(!p||!p.addr)return `<div class="whereis"><b class="hud">Where's ${esc(NA())}</b><span>No location shared yet. It updates while they have the app open.</span></div>`;
  return `<div class="whereis"><b class="hud">Where's ${esc(NA())}</b><span>Near ${esc(p.addr)} · ${ago(p.at)}</span></div>`;
 }
 function vList(open,fin,L){
  const pend=D.orders.filter(o=>o.status==='pending');
- const qa=role==='angus'?q=>(hasLL(q)?`<button class="btn ghost" data-nav="${esc(q.id)}">${NAV.qid===q.id?'Waypoint set':'Waypoint'}</button>`:'')+(q.status==='new'?`<button class="btn" data-do="accept">Accept quest</button>`:`<button class="btn cashb" data-do="pass">Mission passed</button>`)
-  :q=>`<button class="btn red" data-do="waste">Wasted</button><button class="btn ghost" data-do="del">Cancel</button>`;
+ const qa=role==='angus'?q=>(hasLL(q)?`<button class="btn ghost" data-nav="${esc(q.id)}">${NAV.qid===q.id?'Waypoint set':'Waypoint'}</button>`:'')+(q.status==='new'?`<button class="btn" data-do="accept">Accept quest</button>`:`<button class="btn cashb" data-do="pass">Complete quest</button>`)
+  :q=>`<button class="btn red" data-do="waste">Mark failed</button><button class="btn ghost" data-do="del">Cancel</button>`;
  return `<h2 class="hud">Everything</h2><p class="sub">All quests, favours and places in one list.</p>
  ${role==='blaise'?angusWhere():''}
  <div class="ledger"><div><b class="price">${money(L.bal)}</b><span>${esc(NA())}'s cash</span></div><div><b>Lvl ${L.lvl}</b><span>${esc(L.rank)}</span></div><div><b>${open.length}</b><span>open quests</span></div></div>
@@ -655,35 +684,44 @@ function vList(open,fin,L){
  <h3 class="hud">Places</h3><div class="list">${D.places.length?D.places.map(p=>`<div class="item"><div class="ico">${pIcon(p.icon)}</div><div><p class="it hud">${esc(p.name)}</p></div><span></span></div>`).join(''):none('No saved places.')}</div>
  <h3 class="hud">Finished</h3><div class="list">${fin.length?fin.slice(0,30).map(q=>qItem(q,'')).join(''):none('Nothing finished yet.')}</div>`;
 }
-function helpHTML(){const A=esc(NA()),B=esc(NB());const H=(t,b)=>`<details><summary>${t}</summary><div>${b}</div></details>`;
- return H('Getting set up',`<ol><li>Open the app in <b>Safari</b> (iPhone) or <b>Chrome</b> (Android).</li><li>Tap <b>Start a new game</b> and type both names.</li><li>Add it to your home screen: Share → <b>Add to Home Screen</b> on iPhone, or ⋮ → <b>Install app</b> on Android. Use the home-screen icon from then on, because it keeps its own saved data.</li><li>Tap <b>Invite</b> at the top and send the link to the other person. Opening it puts them in the same game.</li><li>At the top, each of you taps your own name so the app knows whose phone it is.</li><li>Tap the ◎ button on the map and allow location.</li></ol>`)
- +H(`For ${B}: setting quests`,`<ul><li><b>Home → Post a quest</b>: pick one from the list or write your own, add a note, set the pay and choose where.</li><li>For the location, search, tap <b>Tap on map</b>, use <b>Where I am</b>, or pick a saved place. The building there turns purple.</li><li><b>Shopping list</b>: type each item and pick the shop. ${A} gets a checklist that pops up when they reach the shop.</li><li><b>Her quests</b>: mark a quest <b>Wasted</b> if it wasn't done properly (${A} is fined a quarter of the pay), or cancel it.</li><li><b>Favours to deliver</b>: tick off rewards ${A} has bought, or decline one to refund them.</li><li><b>Shop</b> (bottom bar): add your own rewards and choose the level they unlock at.</li></ul>`)
- +H(`For ${A}: doing quests`,`<ul><li>New quests drop onto the map as pins. Tap a pin to see the details, and tap the map to close it.</li><li><b>Accept quest</b>, do it, then <b>Mission passed</b> to get paid cash and XP.</li><li><b>Set waypoint</b> draws a route and gives turn-by-turn directions. Switch between Walk and Drive, or tap End.</li><li>Each quest has a 50 m purple mission area. Inside it the app turns purple. Near the edge you get a <b>Leaving mission area</b> warning.</li><li>Spend cash in the <b>Shop</b> (bottom bar). Higher levels unlock more rewards, including the Spicy ones, which stay hidden until you tap Show.</li><li><b>My favours</b> shows what you've bought and whether it's been delivered.</li></ul>`)
- +H('The map',`<ul><li><b>Purple building</b>: a quest is there. <b>Yellow building</b>: a saved place. Coloured icons show shops, food, fuel and more.</li><li><b>2D / 3D</b> button: flat or tilted view. Drag up or down with two fingers to change the tilt.</li><li>Twist with two fingers to rotate. The compass button turns the map back to north.</li><li>◎ shows where you are and makes the map follow you during directions.</li><li><b>Places</b> (bottom bar): pin your own spots with an icon. You both see them.</li></ul>`)
- +H('Cash, XP and levels',`<ul><li>Each passed quest pays its cash and gives XP equal to the pay plus 5.</li><li>There are 10 levels, from Errand Boy to Main Character. A busy week is about one level.</li><li>A wasted quest costs a quarter of its pay. XP is never taken away.</li></ul>`)
- +H('Settings',`<ul><li><b>UI size</b>: makes text and buttons bigger or smaller.</li><li><b>Theme</b>: light or dark, or follow the phone.</li><li><b>Map style</b>: Default (GTA 6 style), San Andreas or GTA 5.</li><li><b>3D buildings</b>: solid or see-through.</li><li><b>Location sharing</b> (${A} only): shows ${B} your street and suburb, never your exact spot.</li><li><b>Restart progress</b>: clears quests, favours, cash and XP for both of you. You can keep or change the names.</li></ul>`)
- +H('Troubleshooting',`<ul><li><b>Map or location not working</b>: check location is allowed for Safari or the app in your phone's Settings.</li><li><b>Changes not showing on the other phone</b>: check the top says <b>Synced with both phones</b>, then close and reopen the app.</li><li><b>Lost your game after adding to home screen</b>: open the invite link again from inside the home-screen app.</li><li>The app only tracks location, directions and mission areas while it's open. Phones don't allow web apps to do this in the background.</li></ul>`);
+function helpHTML(){const A=esc(NA()),B=esc(NB()),solo=SOLO();const H=(t,b)=>`<details><summary>${t}</summary><div>${b}</div></details>`;
+ const map=H('The map',`<ul><li><b>Purple building</b>: a quest is there. <b>Yellow building</b>: a saved place. Tap any shop or café icon to see what it is, with hours when known.</li><li><b>2D / 3D</b> button: flat or tilted view. Drag up or down with two fingers to tilt.</li><li>Twist with two fingers to rotate. The compass button turns the map back to north.</li><li>◎ shows where you are and makes the map follow you during directions.</li><li><b>Places</b> (bottom bar): pin your own spots with an icon.</li></ul>`);
+ const cash=H('Cash, XP and levels',`<ul><li>Each completed quest pays its cash and gives XP equal to the pay plus 5.</li><li>There are 10 levels, from Errand Boy to Main Character. Higher levels unlock better rewards.</li><li>A failed quest costs a quarter of its pay. XP is never taken away.</li></ul>`);
+ const settings=H('Settings',`<ul><li><b>Game mode</b>: 1 player or 2 players. Progress stays when you switch.</li><li><b>UI size</b>, <b>Theme</b> (light, dark or follow the phone), <b>Map style</b> (Default, Desert or Midnight) and <b>3D buildings</b> (solid or see-through).</li>${solo?'':`<li><b>${B}'s tab</b>: unlock or lock it on this phone.</li><li><b>Location sharing</b> (${A} only): shows ${B} your street and suburb, never your exact spot.</li>`}<li><b>Restart progress</b>: clears quests, rewards, cash and XP. You can keep or change the names and mode.</li></ul>`);
+ const trouble=H('Troubleshooting',`<ul><li><b>Map or location not working</b>: allow location for Safari or the app in your phone's Settings.</li>${solo?'':`<li><b>Changes not showing on the other phone</b>: check the top says <b>Synced with both phones</b>, then reopen the app.</li><li><b>Forgot ${B}'s password</b>: restart progress (you can keep the names), then set a new one.</li>`}<li><b>Lost your game after adding to home screen</b>: open the invite link again from inside the home-screen app.</li><li>Location, directions and mission areas only work while the app is open.</li></ul>`);
+ const setup=H('Getting set up',`<ol><li>Open the app in <b>Safari</b> (iPhone) or <b>Chrome</b> (Android) and tap <b>Start a new game</b>.</li><li>Choose <b>1 player</b> or <b>2 players</b> and enter the names.${solo?'':` In 2 players, ${B} also picks a password that locks their tab.`}</li><li>Add it to your home screen: Share → <b>Add to Home Screen</b> on iPhone, or ⋮ → <b>Install app</b> on Android. Use that icon from then on.</li>${solo?'':`<li>Tap <b>Invite</b> at the top and send the link. ${B} opens it on their phone and enters their password once.</li>`}<li>Tap ◎ on the map and allow location.</li></ol>`);
+ if(solo)return setup+H('Playing solo',`<ul><li><b>New quest</b>: pick from the list or write your own, set the pay and choose where. It goes straight into your quest log.</li><li><b>Shopping list</b>: add items and pick the shop. The checklist pops up when you get there.</li><li>Tap <b>Complete quest</b> when it's done, or <b>Give up</b> if you won't get to it.</li><li><b>Shop</b>: spend your cash on rewards for yourself, or add your own rewards and pick the level they unlock at.</li><li><b>My rewards</b>: tick a reward off as claimed once you've enjoyed it.</li><li><b>Set waypoint</b> gives you live directions to a quest.</li></ul>`)+map+cash+settings+trouble;
+ return setup
+ +H(`For ${B}: setting quests`,`<ul><li>Your tab is locked with your password. ${A} can only see it if you tell them.</li><li><b>Post a quest</b>: pick one from the list or write your own, add a note, set the pay and choose where. The building there turns purple.</li><li><b>Shopping list</b>: type each item and pick the shop. ${A} gets a checklist that pops up when they reach the shop.</li><li><b>My quests</b>: mark a quest <b>failed</b> if it wasn't done properly (${A} loses a quarter of the pay), or cancel it.</li><li><b>Favours to deliver</b>: tick off rewards ${A} has bought, or decline one to refund it.</li><li><b>Shop</b> (bottom bar): add your own rewards and choose the level they unlock at.</li></ul>`)
+ +H(`For ${A}: doing quests`,`<ul><li>New quests drop onto the map as pins. Tap a pin for details, and tap the map to close it.</li><li><b>Accept quest</b>, do it, then <b>Complete quest</b> to get paid cash and XP.</li><li><b>Set waypoint</b> draws a route with turn-by-turn directions. Switch Walk or Drive, or tap End.</li><li>Each quest has a 50 m mission area. Inside it the app turns purple, and you're warned near the edge.</li><li>Spend cash in the <b>Shop</b>. Higher levels unlock more, including the Romance rewards.</li><li><b>My favours</b> shows what you've bought and whether it's been delivered.</li></ul>`)
+ +map+cash+settings+trouble;
 }
 function vSettings(){
- return `<h2 class="hud">Settings</h2><p class="sub">These apply to this phone only, apart from restarting progress.</p>
+ return `<h2 class="hud">Settings</h2><p class="sub">These apply to this phone only, apart from game mode and restarting progress.</p>
  <div class="set">
+  <div class="srow"><span class="lbl">Game mode</span>
+   <div class="seg" role="group" aria-label="Game mode"><button data-gmode="solo" aria-pressed="${SOLO()}">1 player</button><button data-gmode="duo" aria-pressed="${!SOLO()}">2 players</button></div>
+   <p class="hint">${SOLO()?'Set your own quests and reward yourself.':esc(NA())+' does the quests, '+esc(NB())+' sets them.'} Your progress stays when you switch.</p></div>
+  ${!SOLO()?`<div class="srow"><span class="lbl">${esc(NB())}'s tab</span>${canP2()?`<p class="hint">Unlocked on this phone${DEV?' (developer mode)':''}.</p>${DEV?'':'<button class="btn ghost" data-do="relock">Lock it on this phone</button>'}`:`<p class="hint">Locked. Enter ${esc(NB())}'s password to open both tabs on this phone.</p><button class="btn ghost" data-do="unlock">Enter password</button>`}</div>`:''}
   <div class="srow"><label for="uiS">UI size</label><div class="slider"><span>A</span><input type="range" id="uiS" min="80" max="130" step="5" value="${UI}"><span class="big">A</span><b id="uiV">${UI}%</b></div></div>
   <div class="srow"><span class="lbl">Theme</span>
    <div class="seg" role="group" aria-label="Theme"><button data-theme-pick="light" aria-pressed="${!THEME.follow&&THEME.mode==='light'}" ${THEME.follow?'disabled':''}>☀️ Light</button><button data-theme-pick="dark" aria-pressed="${!THEME.follow&&THEME.mode==='dark'}" ${THEME.follow?'disabled':''}>🌙 Dark</button></div>
    <label class="tick"><input type="checkbox" id="followDev" ${THEME.follow?'checked':''}> Follow device setting</label></div>
-  ${role==='angus'?`<div class="srow"><span class="lbl">Location sharing</span><label class="tick"><input type="checkbox" id="shareLoc" ${SHARE?'checked':''}> Show ${esc(NB())} my rough location (street and suburb, never the exact spot)</label><p class="hint">Only updates while the app is open.</p></div>`:''}
+  ${role==='angus'&&!SOLO()?`<div class="srow"><span class="lbl">Location sharing</span><label class="tick"><input type="checkbox" id="shareLoc" ${SHARE?'checked':''}> Show ${esc(NB())} my rough location (street and suburb, never the exact spot)</label><p class="hint">Only updates while the app is open.</p></div>`:''}
   <div class="srow"><span class="lbl">Map style</span>
-   <div class="seg seg3" role="group" aria-label="Map style">${[['vi','Default'],['sa','San Andreas'],['v','GTA 5']].map(([k,n])=>`<button data-mapstyle="${k}" aria-pressed="${MAPSTYLE===k}">${n}</button>`).join('')}</div>
-   <p class="hint">Default follows light and dark mode. San Andreas and GTA 5 look the same in both.</p></div>
+   <div class="seg seg3" role="group" aria-label="Map style">${[['vi','Default'],['sa','Desert'],['v','Midnight']].map(([k,n])=>`<button data-mapstyle="${k}" aria-pressed="${MAPSTYLE===k}">${n}</button>`).join('')}</div>
+   <p class="hint">Default follows light and dark mode. Desert and Midnight look the same in both.</p></div>
   <div class="srow"><span class="lbl">3D buildings</span>
    <div class="seg" role="group" aria-label="Buildings"><button data-see="0" aria-pressed="${!SEE}">Solid</button><button data-see="1" aria-pressed="${SEE}">See-through</button></div>
    <p class="hint">See-through lets you spot streets and pins behind tall buildings.</p></div>
-  <div class="srow"><span class="lbl">Invite</span><button class="btn ghost" id="invite2">Send the invite link again</button></div>
+  ${!SOLO()?'<div class="srow"><span class="lbl">Invite</span><button class="btn ghost" id="invite2">Send the invite link again</button></div>':''}
   <div class="srow help"><span class="lbl">Help</span>${helpHTML()}</div>
+  <div class="srow"><span class="lbl">Developer test mode</span>${DEV?`<p class="hint">On. Both tabs are open on this phone.</p><button class="btn ghost" data-do="devoff">Turn off</button>`
+   :`<div class="where"><input type="password" id="devP" placeholder="Developer password" autocomplete="off"><button class="btn ghost" data-do="devon">Turn on</button></div><p class="err" id="devErr" hidden>That password isn't right.</p>`}</div>
   <div class="srow danger"><span class="lbl">Restart progress</span><p class="hint">Deletes every quest and favour, and resets cash and XP to zero for both of you. Saved places and shop items stay.</p><button class="btn red" data-do="restart">Restart progress</button></div>
  </div>`;
 }
-const TYPING=['fT','fN','fQ','fM','rT','rC','cT','cC','pN','pQ','sT','sI','sN','sM','uiS'];
+const TYPING=['devP','fT','fN','fQ','fM','rT','rC','cT','cC','pN','pQ','sT','sI','sN','sM','uiS'];
 function render(force){
  const L=ledger();$('lvl').textContent=L.lvl;$('rank').textContent=L.rank;$('xpfill').style.width=L.pct+'%';
  if(store&&lastLvl!==null&&L.lvl>lastLvl&&role==='angus')setTimeout(()=>over('pass','Level up','Level '+L.lvl+' · '+L.rank+' · New rewards unlocked'),2600);
@@ -692,7 +730,7 @@ function render(force){
  const open=openQ();
  const fin=D.quests.filter(q=>q.status==='done'||q.status==='wasted').sort((a,b)=>(b.doneAt||b.createdAt)-(a.doneAt||a.createdAt));
  if(selId&&!open.find(q=>q.id===selId))selId=null;
- if(!TABS[role].some(t=>t[0]===tab))tab=TABS[role][0][0];
+ if(!TABS[tabKey()].some(t=>t[0]===tab))tab=TABS[tabKey()][0][0];
  document.body.dataset.view=screen;
  document.querySelectorAll('[data-screen]').forEach(b=>b.setAttribute('aria-current',b.dataset.screen===screen?'page':'false'));
  const badge=D.quests.filter(q=>q.status==='new').length;$('homeBadge').textContent=role==='angus'&&badge?badge:'';
@@ -706,7 +744,7 @@ function render(force){
 }
 
 /* ---------- events ---------- */
-function setRole(r){role=r;ls.set('sq-role',r);$('rA').setAttribute('aria-pressed',r==='angus');$('rB').setAttribute('aria-pressed',r==='blaise');tab=null;setSync($('sync').textContent.replace(/Invite \w+$/,''));render()}
+function setRole(r){if(r==='blaise'&&!canP2()){if(!SOLO()&&N?.pw)openLock();r='angus'}role=r;ls.set('sq-role',r);$('rA').setAttribute('aria-pressed',r==='angus');$('rB').setAttribute('aria-pressed',r==='blaise');tab=null;setSync($('sync').textContent.replace(/Invite \w+$/,''));render()}
 document.getElementById('map').classList.toggle('night',MAPSTYLE==='v'||(MAPSTYLE==='vi'&&dark));
 $('rA').onclick=()=>setRole('angus');$('rB').onclick=()=>setRole('blaise');
 function pgrab(){if(!$('pN'))return;P.name=$('pN').value;if($('pQ'))P.q=$('pQ').value}
@@ -719,8 +757,10 @@ async function doFind(){grab();const q=F.q.trim();if(!q)return;toast('Searching�
 document.addEventListener('click',async e=>{
  if(e.target.closest('#invite')){const link=inviteLink();
   try{if(navigator.share)await navigator.share({title:'Side Quests',text:'Join my Side Quests game',url:link});else{await navigator.clipboard.writeText(link);toast('Invite link copied','Send it to '+(role==='angus'?NB():NA()))}}catch(x){}return}
- const sc=e.target.closest('button[data-screen]');if(sc){grab();pgrab();sgrab();screen=sc.dataset.screen;picking=null;$('pickHint').hidden=true;render();window.scrollTo({top:0});return}
+ const sc=e.target.closest('button[data-screen]');if(sc){grab();pgrab();sgrab();screen=sc.dataset.screen;picking=null;$('pickHint').hidden=true;document.activeElement?.blur?.();render(true);window.scrollTo({top:0});return}
  if(e.target.closest('#invite2')){$('invite')?.click();return}
+ const gm=e.target.closest('[data-gmode]');if(gm){const m=gm.dataset.gmode;if(m==='solo'&&!SOLO()){confirmBox('Switch to 1 player?','You\'ll set your own quests and the shop switches to self-rewards. Open quests and progress stay.','Switch',()=>{put('meta',{...N,mode:'solo'});setRole('angus')})}
+  else if(m==='duo'&&SOLO()){if(N?.giver&&N?.pw)put('meta',{...N,mode:'duo'});else askSetup('upgrade')}return}
  const ms=e.target.closest('[data-mapstyle]');if(ms){MAPSTYLE=ms.dataset.mapstyle;ls.set('sq-mapstyle',MAPSTYLE);document.getElementById('map').classList.toggle('night',MAPSTYLE==='v'||(MAPSTYLE==='vi'&&dark));restyle();render();return}
  const se=e.target.closest('[data-see]');if(se){SEE=se.dataset.see==='1';ls.set('sq-see',SEE);if(mapReady)map.setPaintProperty('bld','fill-extrusion-opacity',SEE?.45:1);render();return}
  const tp=e.target.closest('[data-theme-pick]');if(tp){THEME={follow:false,mode:tp.dataset.themePick};ls.set('sq-theme',THEME);applyTheme();render();return}
@@ -728,10 +768,10 @@ document.addEventListener('click',async e=>{
  const nm=e.target.closest('[data-navmode]');if(nm){NAV.mode=nm.dataset.navmode;ls.set('sq-nav',{qid:NAV.qid,mode:NAV.mode});NAV.route=null;navTick(true);return}
  const sh=e.target.closest('[data-sheet]');if(sh){openSheet(sh.dataset.sheet);return}
  const sd=e.target.closest('[data-sdel]');if(sd){sgrab();S.items.splice(+sd.dataset.sdel,1);render();return}
- const t=e.target.closest('[data-tab]');if(t){grab();pgrab();sgrab();tab=t.dataset.tab;picking=null;$('pickHint').hidden=true;render();return}
+ const t=e.target.closest('[data-tab]');if(t){grab();pgrab();sgrab();tab=t.dataset.tab;picking=null;$('pickHint').hidden=true;document.activeElement?.blur?.();render(true);return}
  const sel=e.target.closest('[data-sel]');if(sel){selId=sel.dataset.sel;screen='home';const q=D.quests.find(x=>x.id===selId);if(q&&hasLL(q))go([q.lat,q.lng],Math.max(map.getZoom(),15));render();window.scrollTo({top:0,behavior:'smooth'});return}
  const lc=e.target.closest('[data-lc]');if(lc){grab();F.lc=lc.dataset.lc;render();return}
- const lb=e.target.closest('[data-lib]');if(lb){grab();const t=lb.dataset.lib;F.pick=t;if(t){const l=LIB.find(x=>x[1]===t);F.cat=l[0];F.title=l[1];F.pay=l[2]}else{F.cat=F.lc;F.title='';F.pay=''}render();$(t?'fN':'fT')?.focus();return}
+ const lb=e.target.closest('[data-lib]');if(lb){grab();const t=lb.dataset.lib;F.pick=t;if(t){const l=qlib().find(x=>x[1]===t);F.cat=l[0];F.title=l[1];F.pay=l[2]}else{F.cat=F.lc;F.title='';F.pay=''}render();$(t?'fN':'fT')?.focus();return}
  const wb=e.target.closest('[data-when]');if(wb){grab();F.when=wb.dataset.when;render();return}
  const pi=e.target.closest('[data-pi]');if(pi){pgrab();P.icon=pi.dataset.pi;render();return}
  const pr=e.target.closest('[data-pres]');if(pr){pgrab();const r=P.results[+pr.dataset.pres];P.lat=r.lat;P.lng=r.lng;if(!P.name)P.name=r.name.split(',')[0];P.results=[];go([r.lat,r.lng],16);render();return}
@@ -743,11 +783,14 @@ document.addEventListener('click',async e=>{
  const b=e.target.closest('[data-do]');if(!b)return;const d=b.dataset.do;
  if(d==='closecard'){selId=null;render();return}
  if(d==='closepoi'){closePoi();return}
+ if(d==='unlock'){openLock();return}
+ if(d==='relock'){ls.set('sq-unlock','');setRole('angus');toast('Locked',NB()+"'s tab needs the password again");return}
+ if(d==='devon'){const h=await sha($('devP').value);if(h===DEV_HASH){DEV=true;ls.set('sq-dev',true);toast('Developer mode on','Both tabs are open on this phone');render()}else $('devErr').hidden=false;return}
+ if(d==='devoff'){DEV=false;ls.set('sq-dev',false);if(!canP2())setRole('angus');render();return}
  if(d==='poiquest'&&poiSel){const p=poiSel;closePoi();screen='home';tab='post';render();go([p.lat,p.lng],16);setQuestSpot(+p.lat.toFixed(6),+p.lng.toFixed(6),p.name);window.scrollTo({top:document.getElementById('view').offsetTop-60,behavior:'smooth'});return}
  if(d==='endnav'){endNav('Navigation ended');return}
  if(d==='sadd'){addItem();return}
- if(d==='restart'){confirmBox('Restart progress?','This deletes every quest and favour and resets cash and XP to zero for both of you. It can\'t be undone.','Restart',()=>restart($('keepNames').checked),`<label class="tick"><input type="checkbox" id="keepNames" checked> Keep the names ${esc(NA())} and ${esc(NB())}</label>`);return}
- if(d==='spice'){spicy=!spicy;ls.set('sq-spicy',spicy);render();return}
+ if(d==='restart'){confirmBox('Restart progress?','This deletes every quest and reward, and resets cash and XP to zero. Player 2 will need to set a new password. It can\'t be undone.','Restart',()=>restart($('keepNames').checked),`<label class="tick"><input type="checkbox" id="keepNames" checked> Keep the current names and game mode</label>`);return}
  if(d==='find'){doFind();return}
  if(d==='droppin'){grab();picking='quest';$('pickHint').hidden=false;window.scrollTo({top:0,behavior:'smooth'});return}
  if(d==='here'){grab();navigator.geolocation?.getCurrentPosition(async p=>{const la=+p.coords.latitude.toFixed(6),ln=+p.coords.longitude.toFixed(6);go([la,ln],16);setQuestSpot(la,ln,'Current location');const n=await reverse(la,ln);if(n&&F.lat===la){F.place=n;render()}},()=>toast('Location is off','Allow location for Side Quests in Settings'));return}
@@ -760,8 +803,8 @@ document.addEventListener('click',async e=>{
   put('orders',{id:uid('o'),title:it.title,cat:it.cat,cost:+it.cost,status:'pending',createdAt:Date.now()});over('buy','Favour unlocked',it.title+' · −'+money(it.cost));return}
  const row=b.closest('.item');if(!row)return;const k=row.dataset.k,id=row.dataset.id;const o=D[k].find(x=>x.id===id);if(!o)return;
  if(d==='accept'){patch(k,id,{status:'active'});toast('Quest accepted',o.title)}
- if(d==='pass'){closeSheet();patch(k,id,{status:'done',doneAt:Date.now()});over('pass','Mission passed','+'+money(pay(o))+'  ·  +'+xpOf(o)+' XP')}
- if(d==='waste'){patch(k,id,{status:'wasted',doneAt:Date.now()});over('dead','Wasted',o.title)}
+ if(d==='pass'){closeSheet();patch(k,id,{status:'done',doneAt:Date.now()});over('pass','Quest complete','+'+money(pay(o))+'  ·  +'+xpOf(o)+' XP')}
+ if(d==='waste'){patch(k,id,{status:'wasted',doneAt:Date.now()});over('dead','Quest failed',o.title)}
  if(d==='deliver'){patch(k,id,{status:'delivered',doneAt:Date.now()});toast('Delivered',o.title)}
  if(d==='decline'){if(b.dataset.sure){patch(k,id,{status:'declined'});toast('Declined and refunded',o.title)}else{b.dataset.sure=1;b.textContent='Tap again to decline'}}
  if(d==='del'){if(b.dataset.sure)del(k,id);else{b.dataset.sure=1;b.textContent='Tap again to confirm'}}
@@ -769,11 +812,11 @@ document.addEventListener('click',async e=>{
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='sI'){e.preventDefault();addItem()}if(e.key==='Enter'&&e.target.id==='fQ'){e.preventDefault();doFind()}if(e.key==='Enter'&&e.target.id==='pQ'){e.preventDefault();document.querySelector('[data-do=pfind]')?.click()}});
 document.addEventListener('submit',e=>{e.preventDefault();const f=e.target;
  if(f.id==='qform'){grab();const title=F.title.trim(),p=Math.round(+F.pay);if(!title||!(p>0))return;
-  const q={id:uid('q'),title,note:F.note.trim(),place:F.lat!=null?F.place:'',cat:F.pick?F.cat:F.lc,when:F.when,pay:p,status:'new',createdAt:Date.now()};
+  const q={id:uid('q'),title,note:F.note.trim(),place:F.lat!=null?F.place:'',cat:F.pick?F.cat:F.lc,when:F.when,pay:p,status:SOLO()?'active':'new',createdAt:Date.now()};
   if(F.lat!=null){q.lat=F.lat;q.lng=F.lng;if(F.bld)q.bld=F.bld}
-  put('quests',q);F={...F,pick:null,title:'',note:'',place:'',lat:null,lng:null,bld:null,q:'',results:[],pay:''};document.activeElement.blur();toast('Quest sent',NA()+' will see it on his map');render()}
+  put('quests',q);F={...F,pick:null,title:'',note:'',place:'',lat:null,lng:null,bld:null,q:'',results:[],pay:''};document.activeElement.blur();toast(SOLO()?'Quest added':'Quest sent',SOLO()?'It\'s on your map':NA()+' will see it on his map');render()}
  if(f.id==='sform'){sgrab();if(!S.items.length)return;const p=Math.round(+(S.pay||slPay()));
-  const q={id:uid('q'),title:S.title.trim()||'Shopping run',note:S.note.trim(),place:F.lat!=null?F.place:'',cat:'shop',when:'Today',pay:p>0?p:slPay(),items:S.items.map(t=>({t,done:false})),status:'new',createdAt:Date.now()};
+  const q={id:uid('q'),title:S.title.trim()||'Shopping run',note:S.note.trim(),place:F.lat!=null?F.place:'',cat:'shop',when:'Today',pay:p>0?p:slPay(),items:S.items.map(t=>({t,done:false})),status:SOLO()?'active':'new',createdAt:Date.now()};
   if(F.lat!=null){q.lat=F.lat;q.lng=F.lng;if(F.bld)q.bld=F.bld}
   put('quests',q);S={title:'',items:[],note:'',pay:''};F={...F,lat:null,lng:null,bld:null,place:'',q:'',results:[]};document.activeElement.blur();toast('List sent',q.items.length+' items for '+NA());render()}
  if(f.id==='pform'){pgrab();const name=P.name.trim();if(!name)return;if(P.lat==null){toast('Pick a location','Search, tap the map or use where you are');return}
@@ -791,7 +834,7 @@ document.addEventListener('change',e=>{
  if(e.target.id==='followDev'){THEME={follow:e.target.checked,mode:dark?'dark':'light'};ls.set('sq-theme',THEME);applyTheme();render()}
  if(e.target.id==='shareLoc'){SHARE=e.target.checked;ls.set('sq-share',SHARE);if(!SHARE&&store)del('presence','angus');else{lastShare=null;shareLoc()}}
  if(e.target.dataset.tick!=null&&sheetId){const q=D.quests.find(x=>x.id===sheetId);if(!q)return;const items=q.items.map((it,i)=>i===+e.target.dataset.tick?{...it,done:e.target.checked}:it);
-  patch('quests',q.id,{items});if(items.every(i=>i.done))toast('List complete','Mark the mission passed when you\'re done')}});
+  patch('quests',q.id,{items});if(items.every(i=>i.done))toast('List complete','Mark the quest complete when you\'re done')}});
 
 /* shopping list sheet */
 function openSheet(id){sheetId=id;$('sheet').hidden=false;renderSheet()}
@@ -802,20 +845,52 @@ function renderSheet(){const q=D.quests.find(x=>x.id===sheetId);if(!q||!q.items|
  <div class="xpbar big"><i style="width:${Math.round(done/q.items.length*100)}%"></i></div>
  ${q.note?`<p class="note">${esc(q.note)}</p>`:''}
  <ul class="check">${q.items.map((it,i)=>`<li><label class="${it.done?'done':''}"><input type="checkbox" data-tick="${i}" ${it.done?'checked':''} ${canTick?'':'disabled'}><span>${esc(it.t)}</span></label></li>`).join('')}</ul>
- ${canTick&&q.status==='active'&&done===q.items.length?`<div class="item" data-k="quests" data-id="${esc(q.id)}" style="border:0;padding:0;background:none;display:block"><button class="btn cashb" data-do="pass" style="width:100%">Mission passed</button></div>`:''}`;
+ ${canTick&&q.status==='active'&&done===q.items.length?`<div class="item" data-k="quests" data-id="${esc(q.id)}" style="border:0;padding:0;background:none;display:block"><button class="btn cashb" data-do="pass" style="width:100%">Complete quest</button></div>`:''}`;
 }
 $('sheet').addEventListener('click',e=>{if(e.target.id==='sheet'||e.target.closest('[data-do=closesheet]'))closeSheet()});
 
-/* player names: asked on a new game and after a reset; shared by both phones */
-function askNames(){if(!$('names').hidden)return;$('nA').value=N?.doer||'';$('nB').value=N?.giver||'';$('names').hidden=false}
-$('nForm').addEventListener('submit',e=>{e.preventDefault();e.stopPropagation();const doer=$('nA').value.trim(),giver=$('nB').value.trim();if(!doer||!giver)return;
- put('meta',{id:'names',doer:doer.slice(0,24),giver:giver.slice(0,24),at:Date.now()});$('names').hidden=true;toast('Game on',doer+' does the quests, '+giver+' sets them')});
+/* game setup: mode and names on a new game; Player 2's password on a new game and after every reset */
+let setupKind=null,setupMode='duo';
+function askSetup(kind){if(!$('names').hidden&&setupKind===kind)return;setupKind=kind;setupMode=kind==='upgrade'?'duo':(N?.mode||setupMode);renderSetup();$('names').hidden=false}
+function renderSetup(){const k=setupKind,duo=setupMode==='duo';
+ const title=k==='pw'?`Set ${esc(NB())}'s password`:k==='upgrade'?'Add a second player':'How do you want to play?';
+ $('nForm').innerHTML=`<h3 class="hud">${title}</h3>
+ ${k==='full'?`<div class="seg" role="group" aria-label="Players"><button type="button" data-smode="solo" aria-pressed="${!duo}">1 player</button><button type="button" data-smode="duo" aria-pressed="${duo}">2 players</button></div>
+  <p>${duo?'One of you does the quests, the other sets them and hands out rewards.':'Set your own quests and reward yourself. You can add a second player later in Settings.'}</p>`:''}
+ ${k==='pw'?`<p>Progress was reset, so ${esc(NB())} needs to choose a new password for their tab. Hand the phone to ${esc(NB())} for this bit.</p>`:''}
+ ${k==='full'?`<label for="nA">${duo?'Who does the quests?':'Your name'}</label><input type="text" id="nA" maxlength="24" required placeholder="e.g. John" value="${esc(N?.doer||'')}">`:''}
+ ${duo&&k!=='pw'?`<label for="nB">Who sets the quests?</label><input type="text" id="nB" maxlength="24" required placeholder="e.g. Jane" value="${esc(N?.giver||'')}">`:''}
+ ${duo?`<label for="nP">${k==='pw'?esc(NB())+"'s":"Player 2's"} password</label><input type="password" id="nP" minlength="4" maxlength="40" required autocomplete="new-password" placeholder="At least 4 characters">
+  <label for="nP2">Type it again</label><input type="password" id="nP2" maxlength="40" required autocomplete="new-password">
+  <p class="hint">This locks the quest-setter's tab. Only someone who knows it can open that side of the app.</p>
+  <label class="tick"><input type="checkbox" id="nMine"> This is ${k==='pw'?esc(NB())+"'s":"Player 2's"} phone (unlock their tab here)</label>`:''}
+ <p class="err" id="nErr" hidden></p>
+ <div class="acts">${k==='upgrade'?'<button type="button" class="btn ghost" data-do="cancelsetup">Cancel</button>':''}<button class="btn" type="submit">${k==='pw'?'Save password':'Start playing'}</button></div>`;
+}
+$('nForm').addEventListener('click',e=>{const m=e.target.closest('[data-smode]');if(m){const a=$('nA')?.value,b=$('nB')?.value;setupMode=m.dataset.smode;renderSetup();if($('nA')&&a)$('nA').value=a;if($('nB')&&b)$('nB').value=b}
+ if(e.target.closest('[data-do=cancelsetup]')){$('names').hidden=true;setupKind=null;render()}});
+$('nForm').addEventListener('submit',async e=>{e.preventDefault();e.stopPropagation();const k=setupKind,duo=setupMode==='duo',bad=t=>{$('nErr').textContent=t;$('nErr').hidden=false};
+ const doer=($('nA')?.value??N?.doer??'').trim(),giver=($('nB')?.value??N?.giver??'').trim();
+ if(!doer||(duo&&!giver))return bad('Fill in the names.');
+ let pw=N?.pw||null;
+ if(duo){const p=$('nP').value;if(p.length<4)return bad('The password needs at least 4 characters.');if(p!==$('nP2').value)return bad('The two passwords don\'t match.');pw=await sha(game+':'+p);if($('nMine').checked){ls.set('sq-unlock',pw)}}
+ const doc={id:'names',mode:duo?'duo':'solo',doer:doer.slice(0,24),giver:(giver||N?.giver||'').slice(0,24),pw:duo?pw:(N?.pw||null),at:Date.now()};
+ put('meta',doc);$('names').hidden=true;setupKind=null;
+ if(duo&&$('nMine')?.checked){role='blaise';ls.set('sq-role','blaise')}
+ toast(k==='pw'?'Password saved':'Game on',duo?doc.doer+' does the quests, '+doc.giver+' sets them':'Single player: set your own quests')});
+
+/* unlocking Player 2's tab */
+function openLock(){$('lockT').textContent=`Enter ${NB()}'s password`;$('lockP').value='';$('lockErr').hidden=true;$('lock').hidden=false;setTimeout(()=>$('lockP').focus(),50)}
+$('lockForm').addEventListener('submit',async e=>{e.preventDefault();e.stopPropagation();const h=await sha(game+':'+$('lockP').value);
+ if(N?.pw&&h===N.pw){ls.set('sq-unlock',h);$('lock').hidden=true;setRole('blaise');toast('Unlocked',NB()+"'s tab is open on this phone")}else{$('lockErr').hidden=false}});
+$('lockNo').onclick=()=>{$('lock').hidden=true};
 
 /* confirm popup */
 function confirmBox(title,text,ok,fn,extra){$('mT').textContent=title;$('mS').textContent=text;$('mX').innerHTML=extra||'';$('mOk').textContent=ok;$('modal').hidden=false;$('mOk').onclick=()=>{$('modal').hidden=true;fn()};$('mNo').onclick=()=>{$('modal').hidden=true}}
 async function restart(keep){
  const qs=[...D.quests],os=[...D.orders];
- if(!keep)await del('meta','names');
+ if(!keep)await del('meta','names');else if(N)await put('meta',{...N,pw:null});
+ ls.set('sq-unlock','');if(!DEV){role='angus';ls.set('sq-role','angus')}
  for(const q of qs)await del('quests',q.id);for(const o of os)await del('orders',o.id);
  seen=new Set();ls.set('sq-seen',[]);lastLvl=1;sheetShown.clear();selId=null;
  over('dead','Progress reset','Cash, XP and quests back to zero');render();

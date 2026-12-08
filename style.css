@@ -117,7 +117,7 @@ textarea{min-height:64px;resize:vertical}
 .results button{text-align:start;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:10px 12px;font-size:14px;min-height:44px}
 .picked{display:flex;gap:8px;align-items:center;justify-content:space-between;background:var(--nav);color:#fff;padding:8px 12px;margin-top:6px;font-size:14px}
 .picked button{background:none;color:var(--pinks);min-height:36px}
-.spice{display:flex;gap:10px;align-items:center;justify-content:space-between;background:var(--nav);color:#fff;padding:12px 14px;margin:20px 0 10px;flex-wrap:wrap}
+.spice-unused{display:flex;gap:10px;align-items:center;justify-content:space-between;background:var(--nav);color:#fff;padding:12px 14px;margin:20px 0 10px;flex-wrap:wrap}
 .spice b{color:var(--pink)}
 
 /* overlays */
@@ -234,7 +234,7 @@ body[data-view=places] .mapbox{height:clamp(240px,38vh,360px)}
 .bcard[hidden]{display:none}.bcard b{font-size:20px;line-height:1.1}.bcard span{color:#b8bdd8;font-size:14px}.bcard .acts{margin-top:6px}
 .bcard .qx{top:4px}
 
-.names-in{display:grid;gap:8px;border-top-color:var(--pink)}.names-in label{font-weight:600;margin-top:6px}.names-in input{width:100%;font:inherit;font-size:16px;padding:11px 12px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.names-in{display:grid;gap:8px;border-top-color:var(--pink)}.names-in label{font-weight:600;margin-top:6px}.names-in input[type=text],.names-in input[type=password]{width:100%;font:inherit;font-size:16px;padding:11px 12px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
 #mX{margin:4px 0 8px}
 .seg.seg3{grid-template-columns:1fr 1fr 1fr}.seg.seg3 button{font-size:14px}
 
@@ -270,3 +270,7 @@ body.navving .empty-map{display:none}
 .psrc{color:#8e94b3;font-size:12px}
 .phours{margin:6px 0 0;font-size:14px;color:#dfe2f2}
 .pcard .qn{margin-top:8px}
+
+.err{color:var(--red);font-weight:600;margin:4px 0 0}.err[hidden]{display:none}
+.role[hidden]{display:none}
+.names-in .seg{margin-top:4px}
