@@ -125,7 +125,7 @@ function gtaStyle(night){
   :{bg:'#a5afd9',res:'#9daad6',bld:'#8d99cb',park:'#8cc785',water:'#6c9ff0',minor:'#dde2f3',major:'#f4f5fb',motor:'#ffffff',rail:'#7c87bd',road:'#2c335e',place:'#1c2148',halo:'#dde2f3'};
  const cls=v=>['match',['get','class'],v,true,false];
  const w=(a,b,c2)=>['interpolate',['exponential',1.6],['zoom'],10,a,15,b,18,c2];
- return{version:8,glyphs:'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
+ return{version:8,light:{anchor:'viewport',color:'#ffffff',intensity:night?.25:.4,position:[1.3,200,35]},glyphs:'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
   sources:{omt:{type:'vector',url:'https://tiles.openfreemap.org/planet'}},
   layers:[
    {id:'bg',type:'background',paint:{'background-color':c.bg}},
@@ -135,7 +135,7 @@ function gtaStyle(night){
    {id:'pitch',type:'fill','source':'omt','source-layer':'landuse',filter:cls(['pitch','stadium','cemetery','playground']),paint:{'fill-color':c.park,'fill-opacity':.7}},
    {id:'water',type:'fill','source':'omt','source-layer':'water',paint:{'fill-color':c.water}},
    {id:'waterway',type:'line','source':'omt','source-layer':'waterway',paint:{'line-color':c.water,'line-width':w(1,3,8)}},
-   {id:'bld',type:'fill','source':'omt','source-layer':'building',minzoom:14,paint:{'fill-color':c.bld,'fill-opacity':['interpolate',['linear'],['zoom'],14,0,15.5,.9]}},
+   {id:'bld',type:'fill-extrusion','source':'omt','source-layer':'building',minzoom:14,paint:{'fill-extrusion-color':c.bld,'fill-extrusion-height':['interpolate',['linear'],['zoom'],14,0,15,['coalesce',['get','render_height'],6]],'fill-extrusion-base':['coalesce',['get','render_min_height'],0],'fill-extrusion-opacity':.92,'fill-extrusion-vertical-gradient':true}},
    {id:'rail',type:'line','source':'omt','source-layer':'transportation',filter:cls(['rail','transit']),paint:{'line-color':c.rail,'line-width':w(.5,1.5,3),'line-dasharray':[3,2]}},
    {id:'minor',type:'line','source':'omt','source-layer':'transportation',filter:cls(['minor','service','tertiary']),layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':c.minor,'line-width':w(.4,4,14)}},
    {id:'major',type:'line','source':'omt','source-layer':'transportation',filter:cls(['primary','secondary','trunk']),layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':c.major,'line-width':w(1.2,7,22)}},
@@ -152,7 +152,8 @@ function gtaStyle(night){
     paint:{'text-color':c.place,'text-halo-color':c.halo,'text-halo-width':2,'text-opacity':.85}}]};
 }
 const ML=window.maplibregl;
-const map=new ML.Map({container:'map',style:gtaStyle(dark),center:[MELB[1],MELB[0]],zoom:14,attributionControl:{compact:true},dragRotate:false,pitchWithRotate:false,touchPitch:false});
+let TILT=ls.get('sq-3d',true);
+const map=new ML.Map({container:'map',style:gtaStyle(dark),center:[MELB[1],MELB[0]],zoom:15,pitch:TILT?55:0,maxPitch:65,attributionControl:{compact:true},dragRotate:false,pitchWithRotate:false,touchPitch:true});
 map.touchZoomRotate.disableRotation();
 map.on('styleimagemissing',e=>{if(POIS[e.id]&&!map.hasImage(e.id))map.addImage(e.id,drawPoi(e.id),{pixelRatio:2})});
 applyTheme();applyUI();
@@ -167,6 +168,8 @@ map.on('style.load',()=>{
  map.addSource('areas',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
  map.addLayer({id:'area-fill',type:'fill',source:'areas',paint:{'fill-color':'#b45cff','fill-opacity':.3}},'poi');
  map.addLayer({id:'area-line',type:'line',source:'areas',paint:{'line-color':'#b45cff','line-width':2,'line-opacity':.9}},'poi');
+ map.addSource('mbld',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
+ map.addLayer({id:'mbld',type:'fill-extrusion',source:'mbld',paint:{'fill-extrusion-color':'#c46bff','fill-extrusion-height':['+',['get','h'],.8],'fill-extrusion-base':['get','b'],'fill-extrusion-opacity':1,'fill-extrusion-vertical-gradient':true}},'poi');
  mapReady=true;renderMap();purpleMap(!!inArea);
 });
 map.on('click',async e=>{
@@ -174,20 +177,39 @@ map.on('click',async e=>{
  const who=picking;picking=null;$('pickHint').hidden=true;
  const lat=+e.lngLat.lat.toFixed(6),lng=+e.lngLat.lng.toFixed(6);
  const T=who==='place'?P:F;
- T.lat=lat;T.lng=lng;if(who==='quest')F.place='Dropped pin';render();
- if(who==='quest'){const name=await reverse(lat,lng);if(name&&F.lat===lat){F.place=name;render()}}
- else if(!P.name){const name=await reverse(lat,lng);if(name&&P.lat===lat&&!P.name){P.name=name.split(',')[0];render()}}
+ if(who==='quest'){setQuestSpot(lat,lng,'Dropped pin');const name=await reverse(lat,lng);if(name&&F.lat===lat){F.place=name;render()}return}
+ T.lat=lat;T.lng=lng;render();
+ if(!P.name){const name=await reverse(lat,lng);if(name&&P.lat===lat&&!P.name){P.name=name.split(',')[0];render()}}
 });
+
+/* ---------- mission building: the building under (or closest to) the quest pin turns purple ---------- */
+function mapIdle(){return new Promise(r=>{if(!map.isMoving()&&map.areTilesLoaded?.())return r();const t=setTimeout(r,4000);map.once('idle',()=>{clearTimeout(t);r()})})}
+function inRing(x,y,ring){let c=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){const [xi,yi]=ring[i],[xj,yj]=ring[j];if((yi>y)!==(yj>y)&&x<(xj-xi)*(y-yi)/(yj-yi)+xi)c=!c}return c}
+async function pickBuilding(lat,lng){
+ try{
+  if(!mapReady)return null;await mapIdle();if(map.getZoom()<14.5)return null;
+  const pt=map.project([lng,lat]),R=36,fs=map.queryRenderedFeatures([[pt.x-R,pt.y-R],[pt.x+R,pt.y+R]],{layers:['bld']});
+  let best=null,bd=1e9;const k=Math.cos(lat*Math.PI/180);
+  for(const f of fs){const g=f.geometry;const polys=g.type==='Polygon'?[g.coordinates]:g.type==='MultiPolygon'?g.coordinates:[];
+   for(const p of polys){const ring=p[0];if(!ring||ring.length<4)continue;
+    let d;if(inRing(lng,lat,ring))d=0;else{let sx=0,sy=0;ring.forEach(([x,y])=>{sx+=x;sy+=y});const cx=sx/ring.length,cy=sy/ring.length;d=Math.hypot((cx-lng)*k,cy-lat)}
+    if(d<bd){bd=d;best={r:ring.map(([x,y])=>[+x.toFixed(6),+y.toFixed(6)]),h:+(f.properties.render_height||6),b:+(f.properties.render_min_height||0)}}}}
+  return best&&best.r.length<=400?JSON.stringify(best):null;
+ }catch(e){return null}
+}
+function bldFeature(json){try{const o=JSON.parse(json);return{type:'Feature',properties:{h:o.h,b:o.b},geometry:{type:'Polygon',coordinates:[o.r]}}}catch(e){return null}}
+async function setQuestSpot(lat,lng,place){F.lat=lat;F.lng=lng;F.place=place;F.bld=null;F.results=[];render();
+ const b=await pickBuilding(lat,lng);if(F.lat===lat&&F.lng===lng){F.bld=b;renderMap()}}
 
 /* ---------- mission areas: 50 m circles; Angus's phone tracks when he's inside ---------- */
 const AREA=50,WARN=3.5;
 function circle(lat,lng,r){const pts=[],n=64,dy=r/111320,dx=r/(111320*Math.cos(lat*Math.PI/180));
  for(let i=0;i<=n;i++){const a=i/n*2*Math.PI;pts.push([lng+dx*Math.cos(a),lat+dy*Math.sin(a)])}
  return{type:'Feature',properties:{},geometry:{type:'Polygon',coordinates:[pts]}}}
-const DAYP={bg:'#a5afd9',res:'#9daad6',major:'#f4f5fb',minor:'#dde2f3'},NIGHTP={bg:'#1d2240',res:'#222848',major:'#58639f',minor:'#3a4377'};
-const DAYU={bg:'#b4a2de',res:'#ab97da',major:'#fbf3ff',minor:'#eadcfb'},NIGHTU={bg:'#2a1d4a',res:'#311f55',major:'#7a56b8',minor:'#4d3584'};
+const DAYP={bg:'#a5afd9',res:'#9daad6',major:'#f4f5fb',minor:'#dde2f3',bld:'#8d99cb'},NIGHTP={bg:'#1d2240',res:'#222848',major:'#58639f',minor:'#3a4377',bld:'#2b3360'};
+const DAYU={bg:'#b4a2de',res:'#ab97da',major:'#fbf3ff',minor:'#eadcfb',bld:'#9a7fd6'},NIGHTU={bg:'#2a1d4a',res:'#311f55',major:'#7a56b8',minor:'#4d3584',bld:'#3d2a6b'};
 function purpleMap(on){if(!mapReady)return;const p=on?(dark?NIGHTU:DAYU):(dark?NIGHTP:DAYP);
- try{map.setPaintProperty('bg','background-color',p.bg);map.setPaintProperty('res','fill-color',p.res);map.setPaintProperty('major','line-color',p.major);map.setPaintProperty('minor','line-color',p.minor);
+ try{map.setPaintProperty('bg','background-color',p.bg);map.setPaintProperty('res','fill-color',p.res);map.setPaintProperty('major','line-color',p.major);map.setPaintProperty('minor','line-color',p.minor);map.setPaintProperty('bld','fill-extrusion-color',p.bld);
   map.setPaintProperty('area-fill','fill-opacity',on?.42:.3)}catch(e){}}
 function checkArea(){
  if(role!=='angus'||!me){if(inArea)setArea(null);return}
@@ -212,6 +234,8 @@ function startLocate(){
  },e=>{$('locate').classList.remove('on');toast('Location is off','Allow location for Side Quests in Settings')},{enableHighAccuracy:true,maximumAge:3000});
 }
 $('locate').onclick=()=>{if(me)go(me,16);else startLocate()};
+function set3d(on){TILT=on;ls.set('sq-3d',on);map.easeTo({pitch:on?55:0,duration:700});$('tilt').textContent=on?'2D':'3D'}
+$('tilt').textContent=TILT?'2D':'3D';$('tilt').onclick=()=>set3d(!TILT);
 if(ls.get('sq-loc',false))startLocate();
 
 /* ---------- place search (OpenStreetMap Nominatim) ---------- */
@@ -309,6 +333,7 @@ function renderMap(){
  pins.forEach(m=>m.remove());pins=[];
  const open=openQ();
  if(mapReady)map.getSource('areas')?.setData({type:'FeatureCollection',features:open.filter(hasLL).map(q=>circle(q.lat,q.lng,AREA))});
+ if(mapReady){const bl=open.filter(q=>q.bld).map(q=>bldFeature(q.bld));if(role==='blaise'&&screen==='home'&&(tab==='post'||tab==='slist')&&F.bld)bl.push(bldFeature(F.bld));map.getSource('mbld')?.setData({type:'FeatureCollection',features:bl.filter(Boolean)})}
  for(const p of D.places){if(!hasLL(p))continue;const el=document.createElement('div');el.className='cpin';el.innerHTML=`<span class="cb" style="--c:${(POIS[p.icon]||POIS['p-star'])[1]}">${pIcon(p.icon)}</span><span class="cn">${esc(p.name)}</span>`;
   el.addEventListener('click',e=>{e.stopPropagation();toast('Saved place',p.name)});const m=new ML.Marker({element:el,anchor:'center'}).setLngLat([p.lng,p.lat]).addTo(map);pins.push(m)}
  if(screen==='places'&&P.lat!=null){const el=document.createElement('div');el.className='cpin draft';el.innerHTML=`<span class="cb" style="--c:${POIS[P.icon][1]}">${pIcon(P.icon)}</span><span class="cn">${esc(P.name||'New place')}</span>`;el.style.zIndex=6;pins.push(new ML.Marker({element:el,anchor:'center'}).setLngLat([P.lng,P.lat]).addTo(map))}
@@ -504,9 +529,9 @@ document.addEventListener('click',async e=>{
  const wb=e.target.closest('[data-when]');if(wb){grab();F.when=wb.dataset.when;render();return}
  const pi=e.target.closest('[data-pi]');if(pi){pgrab();P.icon=pi.dataset.pi;render();return}
  const pr=e.target.closest('[data-pres]');if(pr){pgrab();const r=P.results[+pr.dataset.pres];P.lat=r.lat;P.lng=r.lng;if(!P.name)P.name=r.name.split(',')[0];P.results=[];go([r.lat,r.lng],16);render();return}
- const up=e.target.closest('[data-usep]');if(up){grab();const p=D.places.find(x=>x.id===up.dataset.usep);if(p){F.lat=p.lat;F.lng=p.lng;F.place=p.name;F.results=[];go([p.lat,p.lng],16);render()}return}
+ const up=e.target.closest('[data-usep]');if(up){grab();const p=D.places.find(x=>x.id===up.dataset.usep);if(p){go([p.lat,p.lng],16);setQuestSpot(p.lat,p.lng,p.name)}return}
  const gt=e.target.closest('[data-goto]');if(gt){const p=D.places.find(x=>x.id===gt.dataset.goto);if(p){go([p.lat,p.lng],16);window.scrollTo({top:0,behavior:'smooth'})}return}
- const rs=e.target.closest('[data-res]');if(rs){grab();const r=F.results[+rs.dataset.res];F.lat=r.lat;F.lng=r.lng;F.place=r.name;F.results=[];go([r.lat,r.lng],16);render();return}
+ const rs=e.target.closest('[data-res]');if(rs){grab();const r=F.results[+rs.dataset.res];go([r.lat,r.lng],16);setQuestSpot(r.lat,r.lng,r.name);return}
  const rc=e.target.closest('[data-rc]');if(rc){R.title=$('rT').value;R.cost=$('rC').value;R.cat=rc.dataset.rc;render();return}
  const rl=e.target.closest('[data-rl]');if(rl){R.title=$('rT').value;R.cost=$('rC').value;R.lv=+rl.dataset.rl;render();return}
  const b=e.target.closest('[data-do]');if(!b)return;const d=b.dataset.do;
@@ -516,12 +541,12 @@ document.addEventListener('click',async e=>{
  if(d==='spice'){spicy=!spicy;ls.set('sq-spicy',spicy);render();return}
  if(d==='find'){doFind();return}
  if(d==='droppin'){grab();picking='quest';$('pickHint').hidden=false;window.scrollTo({top:0,behavior:'smooth'});return}
- if(d==='here'){grab();navigator.geolocation?.getCurrentPosition(async p=>{F.lat=+p.coords.latitude.toFixed(6);F.lng=+p.coords.longitude.toFixed(6);F.place='Where Blaise is';go([F.lat,F.lng],16);render();const n=await reverse(F.lat,F.lng);if(n){F.place=n;render()}},()=>toast('Location is off','Allow location for Side Quests in Settings'));return}
+ if(d==='here'){grab();navigator.geolocation?.getCurrentPosition(async p=>{const la=+p.coords.latitude.toFixed(6),ln=+p.coords.longitude.toFixed(6);go([la,ln],16);setQuestSpot(la,ln,'Where Blaise is');const n=await reverse(la,ln);if(n&&F.lat===la){F.place=n;render()}},()=>toast('Location is off','Allow location for Side Quests in Settings'));return}
  if(d==='pfind'){pgrab();const q=P.q.trim();if(!q)return;toast('Searching…',q);try{P.results=await search(q);if(!P.results.length)toast('Nothing found','Try a street name or suburb')}catch(x){toast('Search failed','Check your connection')}render();return}
  if(d==='pdrop'){pgrab();picking='place';$('pickHint').hidden=false;window.scrollTo({top:0,behavior:'smooth'});return}
  if(d==='phere'){pgrab();if(me){P.lat=+me[0].toFixed(6);P.lng=+me[1].toFixed(6);go(me,16);render()}else navigator.geolocation?.getCurrentPosition(p=>{P.lat=+p.coords.latitude.toFixed(6);P.lng=+p.coords.longitude.toFixed(6);go([P.lat,P.lng],16);render()},()=>toast('Location is off','Allow location for Side Quests in Settings'));return}
  if(d==='pclear'){pgrab();P.lat=P.lng=null;render();return}
- if(d==='clearplace'){grab();F.lat=F.lng=null;F.place='';F.q='';render();return}
+ if(d==='clearplace'){grab();F.lat=F.lng=null;F.bld=null;F.place='';F.q='';render();return}
  if(d==='buy'){const it=allShop().find(x=>x.id===b.closest('[data-shop]').dataset.shop);if(!it||ledger().bal<it.cost||ledger().lvl<(it.lv||1))return;
   put('orders',{id:uid('o'),title:it.title,cat:it.cat,cost:+it.cost,status:'pending',createdAt:Date.now()});over('buy','Favour unlocked',it.title+' · −'+money(it.cost));return}
  const row=b.closest('.item');if(!row)return;const k=row.dataset.k,id=row.dataset.id;const o=D[k].find(x=>x.id===id);if(!o)return;
@@ -536,12 +561,12 @@ document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='sI'){
 document.addEventListener('submit',e=>{e.preventDefault();const f=e.target;
  if(f.id==='qform'){grab();const title=F.title.trim(),p=Math.round(+F.pay);if(!title||!(p>0))return;
   const q={id:uid('q'),title,note:F.note.trim(),place:F.lat!=null?F.place:'',cat:F.pick?F.cat:F.lc,when:F.when,pay:p,status:'new',createdAt:Date.now()};
-  if(F.lat!=null){q.lat=F.lat;q.lng=F.lng}
-  put('quests',q);F={...F,pick:null,title:'',note:'',place:'',lat:null,lng:null,q:'',results:[],pay:''};document.activeElement.blur();toast('Quest sent','Angus will see it on his map');render()}
+  if(F.lat!=null){q.lat=F.lat;q.lng=F.lng;if(F.bld)q.bld=F.bld}
+  put('quests',q);F={...F,pick:null,title:'',note:'',place:'',lat:null,lng:null,bld:null,q:'',results:[],pay:''};document.activeElement.blur();toast('Quest sent','Angus will see it on his map');render()}
  if(f.id==='sform'){sgrab();if(!S.items.length)return;const p=Math.round(+(S.pay||slPay()));
   const q={id:uid('q'),title:S.title.trim()||'Shopping run',note:S.note.trim(),place:F.lat!=null?F.place:'',cat:'shop',when:'Today',pay:p>0?p:slPay(),items:S.items.map(t=>({t,done:false})),status:'new',createdAt:Date.now()};
-  if(F.lat!=null){q.lat=F.lat;q.lng=F.lng}
-  put('quests',q);S={title:'',items:[],note:'',pay:''};F={...F,lat:null,lng:null,place:'',q:'',results:[]};document.activeElement.blur();toast('List sent',q.items.length+' items for Angus');render()}
+  if(F.lat!=null){q.lat=F.lat;q.lng=F.lng;if(F.bld)q.bld=F.bld}
+  put('quests',q);S={title:'',items:[],note:'',pay:''};F={...F,lat:null,lng:null,bld:null,place:'',q:'',results:[]};document.activeElement.blur();toast('List sent',q.items.length+' items for Angus');render()}
  if(f.id==='pform'){pgrab();const name=P.name.trim();if(!name)return;if(P.lat==null){toast('Pick a location','Search, tap the map or use where you are');return}
   put('places',{id:uid('p'),name,icon:P.icon,lat:P.lat,lng:P.lng,createdAt:Date.now()});P={name:'',icon:P.icon,lat:null,lng:null,q:'',results:[]};document.activeElement.blur();toast('Place saved',name);render()}
  if(f.id==='rform'){const title=$('rT').value.trim(),c=Math.round(+$('rC').value);if(!title||!(c>0))return;
