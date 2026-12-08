@@ -153,8 +153,7 @@ function gtaStyle(night){
 }
 const ML=window.maplibregl;
 let TILT=ls.get('sq-3d',true);
-const map=new ML.Map({container:'map',style:gtaStyle(dark),center:[MELB[1],MELB[0]],zoom:15,pitch:TILT?55:0,maxPitch:65,attributionControl:{compact:true},dragRotate:false,pitchWithRotate:false,touchPitch:true});
-map.touchZoomRotate.disableRotation();
+const map=new ML.Map({container:'map',style:gtaStyle(dark),center:[MELB[1],MELB[0]],zoom:15,pitch:TILT?55:0,maxPitch:65,attributionControl:{compact:true},dragRotate:true,pitchWithRotate:true,touchPitch:true});
 map.on('styleimagemissing',e=>{if(POIS[e.id]&&!map.hasImage(e.id))map.addImage(e.id,drawPoi(e.id),{pixelRatio:2})});
 applyTheme();applyUI();
 const go=(ll,z)=>map.flyTo({center:[ll[1],ll[0]],zoom:z,speed:1.4});
@@ -168,12 +167,15 @@ map.on('style.load',()=>{
  map.addSource('areas',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
  map.addLayer({id:'area-fill',type:'fill',source:'areas',paint:{'fill-color':'#b45cff','fill-opacity':.3}},'poi');
  map.addLayer({id:'area-line',type:'line',source:'areas',paint:{'line-color':'#b45cff','line-width':2,'line-opacity':.9}},'poi');
+ map.addSource('hbld',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
+ map.addLayer({id:'hbld',type:'fill-extrusion',source:'hbld',paint:{'fill-extrusion-color':'#ff5fa8','fill-extrusion-height':['+',['get','h'],1],'fill-extrusion-base':['get','b'],'fill-extrusion-opacity':1,'fill-extrusion-vertical-gradient':true}},'poi');
+ if(hb)map.getSource('hbld').setData(bldFeature(hb.json));
  map.addSource('mbld',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
  map.addLayer({id:'mbld',type:'fill-extrusion',source:'mbld',paint:{'fill-extrusion-color':'#c46bff','fill-extrusion-height':['+',['get','h'],.8],'fill-extrusion-base':['get','b'],'fill-extrusion-opacity':1,'fill-extrusion-vertical-gradient':true}},'poi');
  mapReady=true;renderMap();purpleMap(!!inArea);
 });
 map.on('click',async e=>{
- if(!picking){if(selId){selId=null;render()}return}
+ if(!picking){if(selId){selId=null;render()}tapBuilding(e.point,e.lngLat);return}
  const who=picking;picking=null;$('pickHint').hidden=true;
  const lat=+e.lngLat.lat.toFixed(6),lng=+e.lngLat.lng.toFixed(6);
  const T=who==='place'?P:F;
@@ -198,6 +200,30 @@ async function pickBuilding(lat,lng){
  }catch(e){return null}
 }
 function bldFeature(json){try{const o=JSON.parse(json);return{type:'Feature',properties:{h:o.h,b:o.b},geometry:{type:'Polygon',coordinates:[o.r]}}}catch(e){return null}}
+/* tap a building: highlight it pink and show its name, or its address if it has none */
+let hb=null;
+function clearHB(){hb=null;$('bcard').hidden=true;if(mapReady)map.getSource('hbld')?.setData({type:'FeatureCollection',features:[]})}
+async function tapBuilding(pt,ll){
+ if(!mapReady)return;
+ const fs=map.queryRenderedFeatures([[pt.x-4,pt.y-4],[pt.x+4,pt.y+4]],{layers:['bld']});
+ if(!fs.length){clearHB();return}
+ const f=fs[0],g=f.geometry,ring=(g.type==='Polygon'?g.coordinates[0]:g.type==='MultiPolygon'?g.coordinates[0][0]:null);if(!ring)return;
+ const json=JSON.stringify({r:ring.map(([x,y])=>[+x.toFixed(6),+y.toFixed(6)]),h:+(f.properties.render_height||6),b:+(f.properties.render_min_height||0)});
+ let sx=0,sy=0;ring.forEach(([x,y])=>{sx+=x;sy+=y});const c=[sy/ring.length,sx/ring.length];
+ hb={json,lat:c[0],lng:c[1],name:'',addr:''};const mine=hb;
+ map.getSource('hbld').setData(bldFeature(json));
+ // a named shop or café drawn inside the building wins; otherwise ask OpenStreetMap
+ const box=ring.reduce((b,[x,y])=>{const p=map.project([x,y]);return[[Math.min(b[0][0],p.x),Math.min(b[0][1],p.y)],[Math.max(b[1][0],p.x),Math.max(b[1][1],p.y)]]},[[1e9,1e9],[-1e9,-1e9]]);
+ const poi=map.queryRenderedFeatures(box,{layers:['poi']}).find(p=>p.properties.name&&inRing(p.geometry.coordinates[0],p.geometry.coordinates[1],ring));
+ showBCard(poi?poi.properties.name:'Looking up…','');
+ try{const r=await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&lat=${c[0]}&lon=${c[1]}`);const j=await r.json();if(hb!==mine)return;
+  const a=j.address||{},street=[a.house_number,a.road].filter(Boolean).join(' '),sub=a.suburb||a.town||a.city||'';
+  const name=poi?poi.properties.name:(j.name&&j.name!==a.road?j.name:'');
+  hb.name=name||street||'Unnamed building';hb.addr=name?[street,sub].filter(Boolean).join(', '):sub;showBCard(hb.name,hb.addr);
+ }catch(e){if(hb===mine){hb.name=poi?poi.properties.name:'Building';showBCard(hb.name,'')}}
+}
+function showBCard(t,sub){const b=$('bcard');b.hidden=false;
+ b.innerHTML=`<button class="qx" data-do="closeb" aria-label="Close">×</button><b class="hud">${esc(t)}</b>${sub?`<span>${esc(sub)}</span>`:''}${role==='blaise'&&hb?`<div class="acts"><button class="btn" data-do="questhere">Make a quest here</button></div>`:''}`}
 async function setQuestSpot(lat,lng,place){F.lat=lat;F.lng=lng;F.place=place;F.bld=null;F.results=[];render();
  const b=await pickBuilding(lat,lng);if(F.lat===lat&&F.lng===lng){F.bld=b;renderMap()}}
 
@@ -236,6 +262,8 @@ function startLocate(){
 $('locate').onclick=()=>{if(me)go(me,16);else startLocate()};
 function set3d(on){TILT=on;ls.set('sq-3d',on);map.easeTo({pitch:on?55:0,duration:700});$('tilt').textContent=on?'2D':'3D'}
 $('tilt').textContent=TILT?'2D':'3D';$('tilt').onclick=()=>set3d(!TILT);
+map.on('rotate',()=>{const b=map.getBearing();$('compass').style.setProperty('--b',(-b)+'deg');$('compass').classList.toggle('off',Math.abs(b)<1)});
+$('compass').onclick=()=>map.easeTo({bearing:0,duration:500});
 if(ls.get('sq-loc',false))startLocate();
 
 /* ---------- place search (OpenStreetMap Nominatim) ---------- */
@@ -338,7 +366,7 @@ function renderMap(){
   el.addEventListener('click',e=>{e.stopPropagation();toast('Saved place',p.name)});const m=new ML.Marker({element:el,anchor:'center'}).setLngLat([p.lng,p.lat]).addTo(map);pins.push(m)}
  if(screen==='places'&&P.lat!=null){const el=document.createElement('div');el.className='cpin draft';el.innerHTML=`<span class="cb" style="--c:${POIS[P.icon][1]}">${pIcon(P.icon)}</span><span class="cn">${esc(P.name||'New place')}</span>`;el.style.zIndex=6;pins.push(new ML.Marker({element:el,anchor:'center'}).setLngLat([P.lng,P.lat]).addTo(map))}
  for(const q of open){if(!hasLL(q))continue;
-  addPin(q.lat,q.lng,pinEl(q,(q.id===selId?'sel ':'')+(q.status==='active'?'act':''),()=>{selId=q.id;render()}),q.id===selId?3:1);
+  addPin(q.lat,q.lng,pinEl(q,(q.id===selId?'sel ':'')+(q.status==='active'?'act':''),()=>{selId=q.id;clearHB();render()}),q.id===selId?3:1);
  }
  if(role==='blaise'&&screen==='home'&&(tab==='post'||tab==='slist')&&F.lat!=null)addPin(F.lat,F.lng,pinEl({cat:F.pick?F.cat:F.lc},'draft'),4);
  if(!fitted&&open.some(hasLL)){fitted=true;const pts=open.filter(hasLL).map(q=>[q.lng,q.lat]);if(me)pts.push([me[1],me[0]]);
@@ -536,6 +564,8 @@ document.addEventListener('click',async e=>{
  const rl=e.target.closest('[data-rl]');if(rl){R.title=$('rT').value;R.cost=$('rC').value;R.lv=+rl.dataset.rl;render();return}
  const b=e.target.closest('[data-do]');if(!b)return;const d=b.dataset.do;
  if(d==='closecard'){selId=null;render();return}
+ if(d==='closeb'){clearHB();return}
+ if(d==='questhere'&&hb){const h=hb;screen='home';tab='post';F.lat=+h.lat.toFixed(6);F.lng=+h.lng.toFixed(6);F.place=h.name+(h.addr?', '+h.addr:'');F.bld=h.json;F.results=[];clearHB();render();window.scrollTo({top:document.getElementById('view').offsetTop-60,behavior:'smooth'});return}
  if(d==='sadd'){addItem();return}
  if(d==='restart'){confirmBox('Restart progress?','This deletes every quest and favour and resets cash and XP to zero for both of you. It can\'t be undone.','Restart',restart);return}
  if(d==='spice'){spicy=!spicy;ls.set('sq-spicy',spicy);render();return}
