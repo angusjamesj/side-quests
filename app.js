@@ -63,7 +63,11 @@ let R={cat:'care',title:'',cost:''};
 /* ---------- map ---------- */
 const dark=matchMedia('(prefers-color-scheme: dark)').matches;
 const map=L.map('map',{zoomControl:false,attributionControl:true}).setView(MELB,14);
-L.tileLayer(`https://{s}.basemaps.cartocdn.com/rastertiles/${dark?'dark_all':'voyager'}/{z}/{x}/{y}{r}.png`,{maxZoom:19,subdomains:'abcd',attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> © <a href="https://carto.com/">CARTO</a>'}).addTo(map);
+const OSM='© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
+let tiles=L.tileLayer(`https://{s}.basemaps.cartocdn.com/${dark?'dark_all':'rastertiles/voyager'}/{z}/{x}/{y}{r}.png`,{maxZoom:19,subdomains:'abcd',attribution:OSM+' © <a href="https://carto.com/">CARTO</a>'}).addTo(map);
+let tileErrs=0;
+tiles.on('tileerror',()=>{if(++tileErrs===4){map.removeLayer(tiles);tiles=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:OSM}).addTo(map)}});
+setTimeout(()=>map.invalidateSize(),300);
 const layer=L.layerGroup().addTo(map);let meMarker=null,draft=null;
 const pinIcon=(q,cls)=>L.divIcon({className:'',iconSize:[52,60],iconAnchor:[26,58],html:`<div class="qpin ${cls}"><span class="ring"></span><span class="drop">${icon(q.cat)}</span>${q.pay!=null||q.hearts?`<span class="hb">${money(pay(q))}</span>`:''}</div>`});
 
