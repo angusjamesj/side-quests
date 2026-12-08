@@ -62,19 +62,51 @@ let R={cat:'care',title:'',cost:''};
 
 /* ---------- map ---------- */
 const dark=matchMedia('(prefers-color-scheme: dark)').matches;
-const map=L.map('map',{zoomControl:false,attributionControl:true}).setView(MELB,14);
-const OSM='© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
-L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:OSM}).addTo(map);
+/* Custom vector map style, in the spirit of an open-world game's pause map:
+   lavender city blocks, pale streets, bright parks and water, bold caps labels. */
+function gtaStyle(night){
+ const c=night?{bg:'#1d2240',res:'#222848',bld:'#2b3360',park:'#1f4a3f',water:'#0e2c52',minor:'#3a4377',major:'#58639f',motor:'#8b7cc9',rail:'#4b5590',road:'#c3c9ee',place:'#e6e9ff',halo:'#1d2240'}
+  :{bg:'#a5afd9',res:'#9daad6',bld:'#8d99cb',park:'#8cc785',water:'#6c9ff0',minor:'#dde2f3',major:'#f4f5fb',motor:'#ffffff',rail:'#7c87bd',road:'#2c335e',place:'#1c2148',halo:'#dde2f3'};
+ const cls=v=>['match',['get','class'],v,true,false];
+ const w=(a,b,c2)=>['interpolate',['exponential',1.6],['zoom'],10,a,15,b,18,c2];
+ return{version:8,glyphs:'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
+  sources:{omt:{type:'vector',url:'https://tiles.openfreemap.org/planet'}},
+  layers:[
+   {id:'bg',type:'background',paint:{'background-color':c.bg}},
+   {id:'res',type:'fill','source':'omt','source-layer':'landuse',filter:cls(['residential','suburb','neighbourhood']),paint:{'fill-color':c.res}},
+   {id:'park',type:'fill','source':'omt','source-layer':'park',paint:{'fill-color':c.park}},
+   {id:'green',type:'fill','source':'omt','source-layer':'landcover',filter:cls(['grass','wood','farmland']),paint:{'fill-color':c.park,'fill-opacity':.85}},
+   {id:'pitch',type:'fill','source':'omt','source-layer':'landuse',filter:cls(['pitch','stadium','cemetery','playground']),paint:{'fill-color':c.park,'fill-opacity':.7}},
+   {id:'water',type:'fill','source':'omt','source-layer':'water',paint:{'fill-color':c.water}},
+   {id:'waterway',type:'line','source':'omt','source-layer':'waterway',paint:{'line-color':c.water,'line-width':w(1,3,8)}},
+   {id:'bld',type:'fill','source':'omt','source-layer':'building',minzoom:14,paint:{'fill-color':c.bld,'fill-opacity':['interpolate',['linear'],['zoom'],14,0,15.5,.9]}},
+   {id:'rail',type:'line','source':'omt','source-layer':'transportation',filter:cls(['rail','transit']),paint:{'line-color':c.rail,'line-width':w(.5,1.5,3),'line-dasharray':[3,2]}},
+   {id:'minor',type:'line','source':'omt','source-layer':'transportation',filter:cls(['minor','service','tertiary']),layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':c.minor,'line-width':w(.4,4,14)}},
+   {id:'major',type:'line','source':'omt','source-layer':'transportation',filter:cls(['primary','secondary','trunk']),layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':c.major,'line-width':w(1.2,7,22)}},
+   {id:'motor',type:'line','source':'omt','source-layer':'transportation',filter:cls(['motorway']),layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':c.motor,'line-width':w(1.6,9,26)}},
+   {id:'roadname',type:'symbol','source':'omt','source-layer':'transportation_name',minzoom:14,filter:cls(['primary','secondary','tertiary','minor','trunk']),
+    layout:{'symbol-placement':'line','text-field':['get','name'],'text-font':['Noto Sans Bold'],'text-size':['interpolate',['linear'],['zoom'],14,9,18,13],'text-transform':'uppercase','text-letter-spacing':.08,'text-max-angle':30},
+    paint:{'text-color':c.road,'text-halo-color':c.halo,'text-halo-width':1.4}},
+   {id:'area',type:'symbol','source':'omt','source-layer':'place',filter:cls(['suburb','neighbourhood','town','village','city']),
+    layout:{'text-field':['get','name'],'text-font':['Noto Sans Bold'],'text-size':['interpolate',['linear'],['zoom'],10,11,15,17],'text-transform':'uppercase','text-letter-spacing':.2,'text-max-width':8},
+    paint:{'text-color':c.place,'text-halo-color':c.halo,'text-halo-width':2,'text-opacity':.85}}]};
+}
+const ML=window.maplibregl;
+const map=new ML.Map({container:'map',style:gtaStyle(dark),center:[MELB[1],MELB[0]],zoom:14,attributionControl:{compact:true},dragRotate:false,pitchWithRotate:false,touchPitch:false});
+map.touchZoomRotate.disableRotation();
 if(dark)document.getElementById('map').classList.add('night');
-setTimeout(()=>map.invalidateSize(),300);
-const layer=L.layerGroup().addTo(map);let meMarker=null,draft=null;
-const pinIcon=(q,cls)=>L.divIcon({className:'',iconSize:[52,60],iconAnchor:[26,58],html:`<div class="qpin ${cls}"><span class="ring"></span><span class="drop">${icon(q.cat)}</span>${q.pay!=null||q.hearts?`<span class="hb">${money(pay(q))}</span>`:''}</div>`});
+const go=(ll,z)=>map.flyTo({center:[ll[1],ll[0]],zoom:z,speed:1.4});
+let pins=[],meMarker=null;
+function pinEl(q,cls,onClick){const el=document.createElement('div');el.innerHTML=`<div class="qpin ${cls}"><span class="ring"></span><span class="drop">${icon(q.cat)}</span>${q.pay!=null||q.hearts?`<span class="hb">${money(pay(q))}</span>`:''}</div>`;
+ if(onClick)el.addEventListener('click',e=>{e.stopPropagation();onClick()});return el}
+const addPin=(lat,lng,el,z)=>{el.style.zIndex=z||1;const m=new ML.Marker({element:el,anchor:'bottom'}).setLngLat([lng,lat]).addTo(map);pins.push(m)};
 
 map.on('click',async e=>{
  if(!picking)return;
  picking=false;$('pickHint').hidden=true;
- F.lat=+e.latlng.lat.toFixed(6);F.lng=+e.latlng.lng.toFixed(6);F.place='Dropped pin';render();
- const name=await reverse(F.lat,F.lng);if(name&&F.lat===+e.latlng.lat.toFixed(6)){F.place=name;render()}
+ const lat=+e.lngLat.lat.toFixed(6),lng=+e.lngLat.lng.toFixed(6);
+ F.lat=lat;F.lng=lng;F.place='Dropped pin';render();
+ const name=await reverse(lat,lng);if(name&&F.lat===lat){F.place=name;render()}
 });
 
 function startLocate(){
@@ -82,12 +114,12 @@ function startLocate(){
  $('locate').classList.add('on');
  navigator.geolocation.watchPosition(p=>{
   const first=!me;me=[p.coords.latitude,p.coords.longitude];ls.set('sq-loc',true);
-  if(!meMarker)meMarker=L.marker(me,{icon:L.divIcon({className:'',html:'<div class="me"></div>',iconSize:[20,20],iconAnchor:[10,10]}),zIndexOffset:1000}).addTo(map);else meMarker.setLatLng(me);
-  if(first&&!fitted)map.setView(me,15);
+  if(!meMarker){const el=document.createElement('div');el.className='me';el.style.zIndex=5;meMarker=new ML.Marker({element:el}).setLngLat([me[1],me[0]]).addTo(map)}else meMarker.setLngLat([me[1],me[0]]);
+  if(first&&!fitted)go(me,15);
   renderCard();
  },e=>{$('locate').classList.remove('on');toast('Location is off','Allow location for Side Quests in Settings')},{enableHighAccuracy:true,maximumAge:15000});
 }
-$('locate').onclick=()=>{if(me)map.setView(me,16);else startLocate()};
+$('locate').onclick=()=>{if(me)go(me,16);else startLocate()};
 if(ls.get('sq-loc',false))startLocate();
 
 /* ---------- place search (OpenStreetMap Nominatim) ---------- */
@@ -153,7 +185,7 @@ function onData(){
    if(was&&was!==o.status&&role==='angus'){if(o.status==='delivered')toast('Favour delivered',o.title);if(o.status==='declined')toast('Favour declined, refunded',o.title)}}
  }
  if(role==='angus'){const fresh=D.quests.filter(q=>q.status==='new'&&!seen.has(q.id));
-  if(fresh.length){const q=fresh.sort((a,b)=>b.createdAt-a.createdAt)[0];toast('New quest',q.title+' · '+money(pay(q)));selId=q.id;fresh.forEach(f=>seen.add(f.id));ls.set('sq-seen',[...seen]);if(hasLL(q))map.setView([q.lat,q.lng],15)}}
+  if(fresh.length){const q=fresh.sort((a,b)=>b.createdAt-a.createdAt)[0];toast('New quest',q.title+' · '+money(pay(q)));selId=q.id;fresh.forEach(f=>seen.add(f.id));ls.set('sq-seen',[...seen]);if(hasLL(q))go([q.lat,q.lng],15)}}
  const n=D.quests.filter(q=>q.status==='new').length;document.title=(role==='angus'&&n?`(${n}) `:'')+'Side Quests';
  prev=now;render();
 }
@@ -181,13 +213,14 @@ function renderTabs(){
  $('tabs').innerHTML=TABS[role].map(([k,n])=>`<button class="tab" role="tab" data-tab="${k}" aria-selected="${tab===k}">${n}${badge[k]?`<span class="n">${badge[k]}</span>`:''}</button>`).join('');
 }
 function renderMap(){
- layer.clearLayers();
+ pins.forEach(m=>m.remove());pins=[];
  const open=openQ();
  for(const q of open){if(!hasLL(q))continue;
-  L.marker([q.lat,q.lng],{icon:pinIcon(q,(q.id===selId?'sel ':'')+(q.status==='active'?'act':'')),zIndexOffset:q.id===selId?500:0}).on('click',()=>{selId=q.id;if(role==='angus')tab='log';render()}).addTo(layer);
+  addPin(q.lat,q.lng,pinEl(q,(q.id===selId?'sel ':'')+(q.status==='active'?'act':''),()=>{selId=q.id;if(role==='angus')tab='log';render()}),q.id===selId?3:1);
  }
- if(role==='blaise'&&tab==='post'&&F.lat!=null)L.marker([F.lat,F.lng],{icon:pinIcon({cat:F.pick?F.cat:F.lc},'draft'),zIndexOffset:900}).addTo(layer);
- if(!fitted&&open.some(hasLL)){fitted=true;const pts=open.filter(hasLL).map(q=>[q.lat,q.lng]);if(me)pts.push(me);map.fitBounds(pts,{padding:[60,60],maxZoom:15})}
+ if(role==='blaise'&&tab==='post'&&F.lat!=null)addPin(F.lat,F.lng,pinEl({cat:F.pick?F.cat:F.lc},'draft'),4);
+ if(!fitted&&open.some(hasLL)){fitted=true;const pts=open.filter(hasLL).map(q=>[q.lng,q.lat]);if(me)pts.push([me[1],me[0]]);
+  const b=pts.reduce((b,p)=>b.extend(p),new ML.LngLatBounds(pts[0],pts[0]));map.fitBounds(b,{padding:70,maxZoom:15,duration:0})}
 }
 function renderCard(){
  const s=openQ().find(q=>q.id===selId);
@@ -286,17 +319,17 @@ document.addEventListener('click',async e=>{
  if(e.target.closest('#invite')){const link=inviteLink();
   try{if(navigator.share)await navigator.share({title:'Side Quests',text:'Join my Side Quests game',url:link});else{await navigator.clipboard.writeText(link);toast('Invite link copied','Send it to '+(role==='angus'?'Blaise':'Angus'))}}catch(x){}return}
  const t=e.target.closest('[data-tab]');if(t){grab();tab=t.dataset.tab;picking=false;$('pickHint').hidden=true;render();return}
- const sel=e.target.closest('[data-sel]');if(sel){selId=sel.dataset.sel;const q=D.quests.find(x=>x.id===selId);if(q&&hasLL(q))map.setView([q.lat,q.lng],Math.max(map.getZoom(),15));render();window.scrollTo({top:0,behavior:'smooth'});return}
+ const sel=e.target.closest('[data-sel]');if(sel){selId=sel.dataset.sel;const q=D.quests.find(x=>x.id===selId);if(q&&hasLL(q))go([q.lat,q.lng],Math.max(map.getZoom(),15));render();window.scrollTo({top:0,behavior:'smooth'});return}
  const lc=e.target.closest('[data-lc]');if(lc){grab();F.lc=lc.dataset.lc;render();return}
  const lb=e.target.closest('[data-lib]');if(lb){grab();const t=lb.dataset.lib;F.pick=t;if(t){const l=LIB.find(x=>x[1]===t);F.cat=l[0];F.title=l[1];F.pay=l[2]}else{F.cat=F.lc;F.title='';F.pay=''}render();$(t?'fN':'fT')?.focus();return}
  const wb=e.target.closest('[data-when]');if(wb){grab();F.when=wb.dataset.when;render();return}
- const rs=e.target.closest('[data-res]');if(rs){grab();const r=F.results[+rs.dataset.res];F.lat=r.lat;F.lng=r.lng;F.place=r.name;F.results=[];map.setView([r.lat,r.lng],16);render();return}
+ const rs=e.target.closest('[data-res]');if(rs){grab();const r=F.results[+rs.dataset.res];F.lat=r.lat;F.lng=r.lng;F.place=r.name;F.results=[];go([r.lat,r.lng],16);render();return}
  const rc=e.target.closest('[data-rc]');if(rc){R.title=$('rT').value;R.cost=$('rC').value;R.cat=rc.dataset.rc;render();return}
  const b=e.target.closest('[data-do]');if(!b)return;const d=b.dataset.do;
  if(d==='spice'){spicy=!spicy;ls.set('sq-spicy',spicy);render();return}
  if(d==='find'){doFind();return}
  if(d==='droppin'){grab();picking=true;$('pickHint').hidden=false;window.scrollTo({top:0,behavior:'smooth'});return}
- if(d==='here'){grab();navigator.geolocation?.getCurrentPosition(async p=>{F.lat=+p.coords.latitude.toFixed(6);F.lng=+p.coords.longitude.toFixed(6);F.place='Where Blaise is';map.setView([F.lat,F.lng],16);render();const n=await reverse(F.lat,F.lng);if(n){F.place=n;render()}},()=>toast('Location is off','Allow location for Side Quests in Settings'));return}
+ if(d==='here'){grab();navigator.geolocation?.getCurrentPosition(async p=>{F.lat=+p.coords.latitude.toFixed(6);F.lng=+p.coords.longitude.toFixed(6);F.place='Where Blaise is';go([F.lat,F.lng],16);render();const n=await reverse(F.lat,F.lng);if(n){F.place=n;render()}},()=>toast('Location is off','Allow location for Side Quests in Settings'));return}
  if(d==='clearplace'){grab();F.lat=F.lng=null;F.place='';F.q='';render();return}
  if(d==='buy'){const it=allShop().find(x=>x.id===b.closest('[data-shop]').dataset.shop);if(!it||ledger().bal<it.cost)return;
   put('orders',{id:uid('o'),title:it.title,cat:it.cat,cost:+it.cost,status:'pending',createdAt:Date.now()});over('buy','Favour unlocked',it.title+' · −'+money(it.cost));return}
