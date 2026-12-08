@@ -29,10 +29,16 @@ const LIB=[
 /* Rewards are priced against the quests above. A busy week earns about $100–150 */
 const RCATS=[['care','Sweet'],['game','Freedom'],['date','Treats'],['flame','Spicy']];
 const SHOP=[
- ['care','Head scratches during a movie',15],['care','You pick the movie',10],['care','You pick dinner, no veto',20],['care','Breakfast in bed from Blaise',25],['care','Lazy sleep-in, she does the morning',30],['care','She cooks your favourite dinner',40],['care','Back massage (30 min)',60],
- ['game','Skip one chore',15],['game','Guilt-free gaming night',40],['game','Win one argument',50],['game','Boys\' night pass',60],['game','Full day off from quests',100],
- ['date','She shouts you lunch',30],['date','She pays for dinner out',80],['date','She plans a surprise date',90],['date','Weekend away, she plans it',300],
- ['flame','Shower together',40],['flame','A spicy photo, just for you',50],['flame','Full-body massage, no clothes',90],['flame','Wake-up surprise',120],['flame','Lingerie of your choice',120],['flame','You call the shots tonight',150],['flame','Try something new (agreed together)',200]];
+ ['care','Head scratches during a movie',15,1],['care','You pick the movie',10,1],['care','You pick dinner, no veto',20,1],['care','Breakfast in bed from Blaise',25,2],['care','Lazy sleep-in, she does the morning',30,2],['care','She cooks your favourite dinner',40,3],['care','Back massage (30 min)',60,4],
+ ['game','Skip one chore',15,1],['game','Guilt-free gaming night',40,2],['game','Win one argument',50,3],['game','Boys\' night pass',60,3],['game','Full day off from quests',100,5],
+ ['date','She shouts you lunch',30,2],['date','She pays for dinner out',80,4],['date','She plans a surprise date',90,5],['date','Weekend away, she plans it',300,8],
+ ['flame','Shower together',40,2],['flame','A spicy photo, just for you',50,3],['flame','Full-body massage, no clothes',90,4],['flame','Wake-up surprise',120,5],['flame','Lingerie of your choice',120,6],
+ ['flame','You call the shots tonight',150,7],['flame','Dress-up night, your pick',150,8],['flame','Try something new (agreed together)',200,9],['flame','Your wildest request (she can veto)',250,10]];
+/* XP: each passed quest gives its pay in XP plus 5. A busy week is about 150 XP */
+const LEVELS=[0,40,110,220,370,570,820,1130,1500,1950];
+const RANKS=['Errand Boy','Delivery Guy','Handyman','Reliable','Boyfriend Material','Keeper','Legend','Husband Material','Icon','Main Character'];
+const xpOf=q=>pay(q)+5;
+function lvlOf(xp){let l=1;LEVELS.forEach((t,i)=>{if(xp>=t)l=i+1});const cur=LEVELS[l-1],nxt=LEVELS[l]??null;return{lvl:l,rank:RANKS[l-1],xp,cur,nxt,pct:nxt?Math.round((xp-cur)/(nxt-cur)*100):100}}
 const FINE=.25,BOOT=Date.now(),MELB=[-37.8136,144.9631];
 
 /* ---------- helpers ---------- */
@@ -55,13 +61,49 @@ const inviteLink=()=>location.origin+location.pathname+'?g='+encodeURIComponent(
 
 /* ---------- state ---------- */
 let role=ls.get('sq-role','angus'),tab=null,spicy=ls.get('sq-spicy',false);
-let D={quests:[],orders:[],shop:[]},store=null,selId=null,prev=null,me=null,picking=false,fitted=false;
+let D={quests:[],orders:[],shop:[],places:[]},store=null,selId=null,prev=null,me=null,picking=null,fitted=false,mapReady=false,inArea=null,warned=false;
+let P={name:'',icon:'p-home',lat:null,lng:null,q:'',results:[]};
+let lastLvl=null;
 let seen=new Set(ls.get('sq-seen',[]));
 let F={lc:'coffee',pick:null,cat:'coffee',title:'',note:'',place:'',lat:null,lng:null,q:'',results:[],when:'Whenever',pay:8};
-let R={cat:'care',title:'',cost:''};
+let R={cat:'care',title:'',cost:'',lv:1};
 
 /* ---------- map ---------- */
 const dark=matchMedia('(prefers-color-scheme: dark)').matches;
+/* Map place icons, drawn like the mission pins: dark badge, coloured ring and line icon */
+const PI={
+ fuel:'M4 17V4h8v13M3 17h10M5.5 7h5M12 8h2l1.5 2v5a1 1 0 0 0 2 0V8l-2-2',
+ smoke:'M2 12.5h13v3H2zM12 12.5v3M17 12.5v3M15.5 10c0-2 2-2 2-4M12.5 10c0-2 2-2 2-4',
+ wash:'M3 16v-3l2-3h10l2 3v3zM6 13.5h.01M14 13.5h.01M7 2.5c0 1-1 1.5-1 2.5a1 1 0 0 0 2 0c0-1-1-1.5-1-2.5zM13 2.5c0 1-1 1.5-1 2.5a1 1 0 0 0 2 0c0-1-1-1.5-1-2.5z',
+ bar:'M4 3h12l-6 7zM10 10v6M6.5 17h7',
+ cart:'M2 3h2.5l2 9h9l1.5-6H5.5M8 16.5h.01M14 16.5h.01',
+ pharm:'M8 3h4v5h5v4h-5v5H8v-5H3V8h5z',
+ bottle:'M8 2h4v4l1.5 2.5V18h-7V8.5L8 6zM6.5 11h7',
+ flower:'M10 3.5a2.2 2.2 0 1 1 0 4.4 2.2 2.2 0 1 1 0-4.4M6 6.5a2 2 0 1 1 1.2 3.6M14 6.5a2 2 0 1 0-1.2 3.6M10 8v10M10 14c-1.5-2-4-2-5-1.5M10 15.5c1.5-2 4-2 5-1.5',
+ post:'M3 5h14v10H3zM3 5l7 6 7-6',
+ gym:'M2 10h16M4 7v6M6.5 5.5v9M16 7v6M13.5 5.5v9'};
+const POIS={
+ 'p-fuel':[PI.fuel,'#ffb347'],'p-wash':[PI.wash,'#5fb2ff'],'p-food':[IC.food,'#ff7aa8'],'p-cafe':[IC.coffee,'#e0a36b'],
+ 'p-bar':[PI.bar,'#ffd84d'],'p-clothes':[IC.clean,'#c78bff'],'p-cart':[PI.cart,'#5fd49a'],'p-smoke':[PI.smoke,'#b8bdd8'],
+ 'p-pharm':[PI.pharm,'#5fd49a'],'p-bottle':[PI.bottle,'#ffb347'],'p-flower':[PI.flower,'#ff8fd0'],'p-post':[PI.post,'#ff6b5f'],
+ 'p-gym':[PI.gym,'#5fb2ff'],'p-shop':[IC.shop,'#7fd6e0'],
+ 'p-home':[IC.home,'#ff5fa8'],'p-heart':[IC.care,'#ff5fa8'],'p-star':[IC.other,'#ffc83d'],'p-game':[IC.game,'#c78bff'],'p-car':[IC.car,'#5fb2ff'],'p-work':[IC.errand,'#7fd6e0']};
+const PLACE_ICONS=['p-home','p-heart','p-star','p-work','p-food','p-cafe','p-bar','p-bottle','p-cart','p-shop','p-clothes','p-smoke','p-fuel','p-wash','p-car','p-pharm','p-gym','p-flower','p-post','p-game'];
+const pIcon=k=>{const [d,c]=POIS[k]||POIS['p-star'];return `<svg viewBox="0 0 20 20" fill="none" stroke="${c}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`};
+const POI_IMG=['match',['get','subclass'],
+ ['tobacco','e-cigarette'],'p-smoke',['car_wash'],'p-wash',['florist'],'p-flower',['clothes','shoes','boutique','fashion'],'p-clothes',['fitness_centre','fitness_station','gym'],'p-gym',
+ ['match',['get','class'],
+  ['fuel'],'p-fuel',['restaurant','fast_food','food_court','ice_cream','bakery'],'p-food',['cafe'],'p-cafe',['bar','beer','pub'],'p-bar',
+  ['clothing_store'],'p-clothes',['grocery'],'p-cart',['alcohol_shop'],'p-bottle',['pharmacy'],'p-pharm',['post'],'p-post',
+  ['shop','shopping','jewelry','gift','cosmetics','hairdresser','mobile_phone','electronics'],'p-shop','none']];
+function drawPoi(id){
+ const [d,col]=POIS[id],S=64,cv=document.createElement('canvas');cv.width=cv.height=S;const x=cv.getContext('2d');
+ x.fillStyle='rgba(0,0,0,.35)';x.beginPath();x.arc(32,34,27,0,7);x.fill();
+ x.fillStyle='#14162a';x.beginPath();x.arc(32,32,26,0,7);x.fill();
+ x.strokeStyle=col;x.lineWidth=3.5;x.beginPath();x.arc(32,32,24,0,7);x.stroke();
+ x.save();x.translate(16,16);x.scale(1.6,1.6);x.strokeStyle=col;x.lineWidth=1.9;x.lineCap='round';x.lineJoin='round';x.stroke(new Path2D(d));x.restore();
+ return x.getImageData(0,0,S,S);
+}
 /* Custom vector map style, in the spirit of an open-world game's pause map:
    lavender city blocks, pale streets, bright parks and water, bold caps labels. */
 function gtaStyle(night){
@@ -84,6 +126,10 @@ function gtaStyle(night){
    {id:'minor',type:'line','source':'omt','source-layer':'transportation',filter:cls(['minor','service','tertiary']),layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':c.minor,'line-width':w(.4,4,14)}},
    {id:'major',type:'line','source':'omt','source-layer':'transportation',filter:cls(['primary','secondary','trunk']),layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':c.major,'line-width':w(1.2,7,22)}},
    {id:'motor',type:'line','source':'omt','source-layer':'transportation',filter:cls(['motorway']),layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':c.motor,'line-width':w(1.6,9,26)}},
+   {id:'poi',type:'symbol','source':'omt','source-layer':'poi',minzoom:14.5,filter:['!=',POI_IMG,'none'],
+    layout:{'icon-image':POI_IMG,'icon-size':['interpolate',['linear'],['zoom'],14.5,.75,17,1],'symbol-sort-key':['get','rank'],'icon-padding':4,
+     'text-field':['step',['zoom'],'',16.5,['get','name']],'text-font':['Noto Sans Bold'],'text-size':10,'text-offset':[0,1.5],'text-anchor':'top','text-optional':true,'text-max-width':7},
+    paint:{'text-color':c.road,'text-halo-color':c.halo,'text-halo-width':1.4}},
    {id:'roadname',type:'symbol','source':'omt','source-layer':'transportation_name',minzoom:14,filter:cls(['primary','secondary','tertiary','minor','trunk']),
     layout:{'symbol-placement':'line','text-field':['get','name'],'text-font':['Noto Sans Bold'],'text-size':['interpolate',['linear'],['zoom'],14,9,18,13],'text-transform':'uppercase','text-letter-spacing':.08,'text-max-angle':30},
     paint:{'text-color':c.road,'text-halo-color':c.halo,'text-halo-width':1.4}},
@@ -94,6 +140,7 @@ function gtaStyle(night){
 const ML=window.maplibregl;
 const map=new ML.Map({container:'map',style:gtaStyle(dark),center:[MELB[1],MELB[0]],zoom:14,attributionControl:{compact:true},dragRotate:false,pitchWithRotate:false,touchPitch:false});
 map.touchZoomRotate.disableRotation();
+map.on('styleimagemissing',e=>{if(POIS[e.id]&&!map.hasImage(e.id))map.addImage(e.id,drawPoi(e.id),{pixelRatio:2})});
 if(dark)document.getElementById('map').classList.add('night');
 const go=(ll,z)=>map.flyTo({center:[ll[1],ll[0]],zoom:z,speed:1.4});
 let pins=[],meMarker=null;
@@ -101,13 +148,43 @@ function pinEl(q,cls,onClick){const el=document.createElement('div');el.innerHTM
  if(onClick)el.addEventListener('click',e=>{e.stopPropagation();onClick()});return el}
 const addPin=(lat,lng,el,z)=>{el.style.zIndex=z||1;const m=new ML.Marker({element:el,anchor:'bottom'}).setLngLat([lng,lat]).addTo(map);pins.push(m)};
 
+map.on('load',()=>{
+ map.addSource('areas',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
+ map.addLayer({id:'area-fill',type:'fill',source:'areas',paint:{'fill-color':'#b45cff','fill-opacity':.3}},'poi');
+ map.addLayer({id:'area-line',type:'line',source:'areas',paint:{'line-color':'#b45cff','line-width':2,'line-opacity':.9}},'poi');
+ mapReady=true;renderMap();purpleMap(!!inArea);
+});
 map.on('click',async e=>{
  if(!picking)return;
- picking=false;$('pickHint').hidden=true;
+ const who=picking;picking=null;$('pickHint').hidden=true;
  const lat=+e.lngLat.lat.toFixed(6),lng=+e.lngLat.lng.toFixed(6);
- F.lat=lat;F.lng=lng;F.place='Dropped pin';render();
- const name=await reverse(lat,lng);if(name&&F.lat===lat){F.place=name;render()}
+ const T=who==='place'?P:F;
+ T.lat=lat;T.lng=lng;if(who==='quest')F.place='Dropped pin';render();
+ if(who==='quest'){const name=await reverse(lat,lng);if(name&&F.lat===lat){F.place=name;render()}}
+ else if(!P.name){const name=await reverse(lat,lng);if(name&&P.lat===lat&&!P.name){P.name=name.split(',')[0];render()}}
 });
+
+/* ---------- mission areas: 50 m circles; Angus's phone tracks when he's inside ---------- */
+const AREA=50,WARN=3.5;
+function circle(lat,lng,r){const pts=[],n=64,dy=r/111320,dx=r/(111320*Math.cos(lat*Math.PI/180));
+ for(let i=0;i<=n;i++){const a=i/n*2*Math.PI;pts.push([lng+dx*Math.cos(a),lat+dy*Math.sin(a)])}
+ return{type:'Feature',properties:{},geometry:{type:'Polygon',coordinates:[pts]}}}
+const DAYP={bg:'#a5afd9',res:'#9daad6',major:'#f4f5fb',minor:'#dde2f3'},NIGHTP={bg:'#1d2240',res:'#222848',major:'#58639f',minor:'#3a4377'};
+const DAYU={bg:'#b4a2de',res:'#ab97da',major:'#fbf3ff',minor:'#eadcfb'},NIGHTU={bg:'#2a1d4a',res:'#311f55',major:'#7a56b8',minor:'#4d3584'};
+function purpleMap(on){if(!mapReady)return;const p=on?(dark?NIGHTU:DAYU):(dark?NIGHTP:DAYP);
+ try{map.setPaintProperty('bg','background-color',p.bg);map.setPaintProperty('res','fill-color',p.res);map.setPaintProperty('major','line-color',p.major);map.setPaintProperty('minor','line-color',p.minor);
+  map.setPaintProperty('area-fill','fill-opacity',on?.42:.3)}catch(e){}}
+function checkArea(){
+ if(role!=='angus'||!me){if(inArea)setArea(null);return}
+ let best=null,bd=1e9;
+ for(const q of openQ()){if(!hasLL(q))continue;const d=km(me,[q.lat,q.lng])*1000;if(d<bd){bd=d;best=q}}
+ if(best&&bd<=AREA){
+  if(!inArea||inArea.id!==best.id){setArea(best);toast('Mission area',best.title);warned=false}
+  if(bd>=AREA-WARN&&!warned){warned=true;navigator.vibrate?.(200);$('areaTag').classList.add('warn');$('areaTag').textContent='Leaving mission area';}
+  else if(bd<AREA-WARN-3&&warned){warned=false;$('areaTag').classList.remove('warn');$('areaTag').textContent='In mission area · '+best.title}
+ }else if(inArea){const left=inArea;setArea(null);const still=openQ().some(q=>q.id===left.id);if(still)over('dead','Left mission area',left.title+' is still open')}
+}
+function setArea(q){inArea=q;document.body.classList.toggle('inmission',!!q);const t=$('areaTag');t.hidden=!q;t.classList.remove('warn');if(q)t.textContent='In mission area · '+q.title;purpleMap(!!q)}
 
 function startLocate(){
  if(!navigator.geolocation){toast('No location','This browser can\'t share your location');return}
@@ -116,8 +193,8 @@ function startLocate(){
   const first=!me;me=[p.coords.latitude,p.coords.longitude];ls.set('sq-loc',true);
   if(!meMarker){const el=document.createElement('div');el.className='me';el.style.zIndex=5;meMarker=new ML.Marker({element:el}).setLngLat([me[1],me[0]]).addTo(map)}else meMarker.setLngLat([me[1],me[0]]);
   if(first&&!fitted)go(me,15);
-  renderCard();
- },e=>{$('locate').classList.remove('on');toast('Location is off','Allow location for Side Quests in Settings')},{enableHighAccuracy:true,maximumAge:15000});
+  renderCard();checkArea();
+ },e=>{$('locate').classList.remove('on');toast('Location is off','Allow location for Side Quests in Settings')},{enableHighAccuracy:true,maximumAge:3000});
 }
 $('locate').onclick=()=>{if(me)go(me,16);else startLocate()};
 if(ls.get('sq-loc',false))startLocate();
@@ -137,7 +214,8 @@ function ledger(){
  const earned=D.quests.filter(q=>q.status==='done').reduce((s,q)=>s+pay(q),0);
  const fines=D.quests.filter(q=>q.status==='wasted').reduce((s,q)=>s+Math.round(pay(q)*FINE),0);
  const spent=D.orders.filter(o=>o.status!=='declined').reduce((s,o)=>s+(+o.cost||0),0);
- return{earned,fines,spent,bal:earned-fines-spent};
+ const xp=D.quests.filter(q=>q.status==='done').reduce((s,q)=>s+xpOf(q),0);
+ return{earned,fines,spent,bal:earned-fines-spent,...lvlOf(xp)};
 }
 
 /* ---------- storage: Firebase when configured, this phone otherwise ---------- */
@@ -153,7 +231,7 @@ function err(e){setSync('Couldn\'t save: '+(e&&e.message||'try again'))}
 function setSync(t){$('sync').innerHTML=`<span>${esc(t)}</span>${game?`<button id="invite">Invite ${role==='angus'?'Blaise':'Angus'}</button>`:''}`}
 
 async function connect(){
- if(!firebaseConfig){store=local;D={quests:[],orders:[],shop:[],...ls.get('sq-local-'+game,{})};setSync('Test mode: saved on this phone only');onData();return}
+ if(!firebaseConfig){store=local;D={quests:[],orders:[],shop:[],places:[],...ls.get('sq-local-'+game,{})};setSync('Test mode: saved on this phone only');onData();return}
  setSync('Connecting…');
  const V='10.12.2',base=`https://www.gstatic.com/firebasejs/${V}/`;
  const [{initializeApp},{getAuth,signInAnonymously},fs]=await Promise.all([import(base+'firebase-app.js'),import(base+'firebase-auth.js'),import(base+'firebase-firestore.js')]);
@@ -166,9 +244,9 @@ async function connect(){
   patch:(c,id,p)=>fs.updateDoc(fs.doc(col(c),id),p),
   del:(c,id)=>fs.deleteDoc(fs.doc(col(c),id))};
  const got=new Set();
- for(const c of ['quests','orders','shop']){
+ for(const c of ['quests','orders','shop','places']){
   fs.onSnapshot(col(c),snap=>{D[c]=snap.docs.map(d=>({...d.data(),id:d.id}));got.add(c);
-   if(got.size===3)setSync(snap.metadata.fromCache?'Offline: changes will sync later':'Synced with both phones');onData()},
+   if(got.size===4)setSync(snap.metadata.fromCache?'Offline: changes will sync later':'Synced with both phones');onData()},
    e=>setSync('Sync problem: '+(e&&e.message||'reopen the app')));
  }
 }
@@ -187,7 +265,7 @@ function onData(){
  if(role==='angus'){const fresh=D.quests.filter(q=>q.status==='new'&&!seen.has(q.id));
   if(fresh.length){const q=fresh.sort((a,b)=>b.createdAt-a.createdAt)[0];toast('New quest',q.title+' · '+money(pay(q)));selId=q.id;fresh.forEach(f=>seen.add(f.id));ls.set('sq-seen',[...seen]);if(hasLL(q))go([q.lat,q.lng],15)}}
  const n=D.quests.filter(q=>q.status==='new').length;document.title=(role==='angus'&&n?`(${n}) `:'')+'Side Quests';
- prev=now;render();
+ prev=now;render();checkArea();
 }
 
 /* ---------- rendering ---------- */
@@ -207,7 +285,7 @@ function oItem(o,acts){
  ${acts?`<div class="acts">${acts}</div>`:''}</div><span class="price${o.status==='declined'?'':' neg'}">${o.status==='declined'?'refunded':'−'+money(o.cost)}</span></div>`}
 const none=t=>`<div class="none">${t}</div>`;
 
-const TABS={angus:[['log','Quest log'],['shop','Rewards shop'],['orders','My favours']],blaise:[['post','Post a quest'],['mine','Her quests'],['deliver','Favours to deliver'],['rewards','Shop items']]};
+const TABS={angus:[['log','Quest log'],['shop','Rewards shop'],['orders','My favours'],['places','Places']],blaise:[['post','Post a quest'],['mine','Her quests'],['deliver','Favours to deliver'],['rewards','Shop items'],['places','Places']]};
 function renderTabs(){
  const badge={log:D.quests.filter(q=>q.status==='new').length,deliver:D.orders.filter(o=>o.status==='pending').length};
  $('tabs').innerHTML=TABS[role].map(([k,n])=>`<button class="tab" role="tab" data-tab="${k}" aria-selected="${tab===k}">${n}${badge[k]?`<span class="n">${badge[k]}</span>`:''}</button>`).join('');
@@ -215,6 +293,10 @@ function renderTabs(){
 function renderMap(){
  pins.forEach(m=>m.remove());pins=[];
  const open=openQ();
+ if(mapReady)map.getSource('areas')?.setData({type:'FeatureCollection',features:open.filter(hasLL).map(q=>circle(q.lat,q.lng,AREA))});
+ for(const p of D.places){if(!hasLL(p))continue;const el=document.createElement('div');el.className='cpin';el.innerHTML=`<span class="cb" style="--c:${(POIS[p.icon]||POIS['p-star'])[1]}">${pIcon(p.icon)}</span><span class="cn">${esc(p.name)}</span>`;
+  el.addEventListener('click',e=>{e.stopPropagation();toast('Saved place',p.name)});const m=new ML.Marker({element:el,anchor:'center'}).setLngLat([p.lng,p.lat]).addTo(map);pins.push(m)}
+ if(tab==='places'&&P.lat!=null){const el=document.createElement('div');el.className='cpin draft';el.innerHTML=`<span class="cb" style="--c:${POIS[P.icon][1]}">${pIcon(P.icon)}</span><span class="cn">${esc(P.name||'New place')}</span>`;el.style.zIndex=6;pins.push(new ML.Marker({element:el,anchor:'center'}).setLngLat([P.lng,P.lat]).addTo(map))}
  for(const q of open){if(!hasLL(q))continue;
   addPin(q.lat,q.lng,pinEl(q,(q.id===selId?'sel ':'')+(q.status==='active'?'act':''),()=>{selId=q.id;if(role==='angus')tab='log';render()}),q.id===selId?3:1);
  }
@@ -228,7 +310,7 @@ function renderCard(){
  const d=me&&hasLL(s)?`<span class="dist">${fmtDist(km(me,[s.lat,s.lng]))}</span>`:'';
  const dir=hasLL(s)?`<a href="https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lng}" target="_blank" rel="noopener">Directions</a>`:'';
  $('qcard').innerHTML=`<div class="qcard">${s.status==='new'?'<span class="tag hud">New quest</span>':''}<div class="qhead"><div class="ini hud">B</div><p class="qt hud">${esc(s.title)}</p></div>
-  <p class="qa"><span>+${money(pay(s))}</span> · Blaise will appreciate this</p>${s.note?`<p class="qn">${esc(s.note)}</p>`:''}
+  <p class="qa"><span>+${money(pay(s))}</span> <span class="xpt">+${xpOf(s)} XP</span> · Blaise will appreciate this</p>${s.note?`<p class="qn">${esc(s.note)}</p>`:''}
   <div class="qp">${d}<span>${esc(s.place||'Anywhere')} · ${esc(s.when||'Whenever')}</span>${dir}</div></div>`;
 }
 
@@ -237,19 +319,22 @@ function vLog(open,fin){
  <div class="list">${open.length?open.map(q=>qItem(q,q.status==='new'?`<button class="btn" data-do="accept">Accept quest</button>`:`<button class="btn cashb" data-do="pass">Mission passed</button>`)).join(''):none('No active quests. Enjoy the free roam.')}</div>
  <h3 class="hud">Finished</h3><div class="list">${fin.length?fin.map(q=>qItem(q,'')).join(''):none('Nothing finished yet.')}</div>`;
 }
-const allShop=()=>SHOP.map(([cat,title,cost],i)=>({id:'s'+i,cat,title,cost})).concat(D.shop.map(s=>({...s,custom:true})));
-function shopCards(items,bal){
- return items.map(it=>`<div class="item" data-shop="${esc(it.id)}"><div class="ico">${icon(it.cat)}</div><div><p class="it hud">${esc(it.title)}</p>
- ${it.custom?'<p class="meta">Added by Blaise</p>':''}<div class="acts"><button class="btn cashb" data-do="buy" ${bal<it.cost?'disabled':''}>${bal<it.cost?'Need '+money(it.cost-bal)+' more':'Buy'}</button></div></div><span class="price">${money(it.cost)}</span></div>`).join('');
+const allShop=()=>SHOP.map(([cat,title,cost,lv],i)=>({id:'s'+i,cat,title,cost,lv})).concat(D.shop.map(s=>({...s,custom:true})));
+function shopCards(items,L){
+ return items.map(it=>{const lv=it.lv||1,locked=L.lvl<lv,poor=L.bal<it.cost;
+  const btn=locked?`<button class="btn ghost" disabled>🔒 Unlocks at level ${lv}</button>`:`<button class="btn cashb" data-do="buy" ${poor?'disabled':''}>${poor?'Need '+money(it.cost-L.bal)+' more':'Buy'}</button>`;
+  return `<div class="item${locked?' locked':''}" data-shop="${esc(it.id)}"><div class="ico">${icon(it.cat)}</div><div><p class="it hud">${esc(it.title)}</p>
+  <p class="meta">${lv>1?'Level '+lv+(it.custom?' · ':''):''}${it.custom?'Added by Blaise':''}</p><div class="acts">${btn}</div></div><span class="price">${money(it.cost)}</span></div>`}).join('');
 }
 function vShop(L){
  const items=allShop();
  let h=`<h2 class="hud">Rewards shop</h2><p class="sub">Spend what you've earned on favours from Blaise. She delivers them and marks them done.</p>
+ <div class="lvcard"><b class="hud">Level ${L.lvl} · ${L.rank}</b><div class="xpbar big"><i style="width:${L.pct}%"></i></div><span>${L.nxt?`${L.xp} / ${L.nxt} XP · ${L.nxt-L.xp} XP to level ${L.lvl+1}`:`${L.xp} XP · max level`}</span></div>
  <div class="ledger"><div><b class="price">${money(L.bal)}</b><span>to spend</span></div><div><b>${money(L.earned)}</b><span>earned</span></div><div><b>${money(L.spent+L.fines)}</b><span>spent and fined</span></div></div>`;
  for(const [k,n] of RCATS){
   if(k==='flame'){h+=`<div class="spice"><span class="hud"><b>Spicy</b> · 18+, for the two of you</span><button class="btn ${spicy?'ghost':''}" style="${spicy?'color:#fff;border-color:#fff6':''}" data-do="spice">${spicy?'Hide':'Show'}</button></div>`;if(!spicy)continue}
   else h+=`<h3 class="hud">${n}</h3>`;
-  h+=`<div class="list">${shopCards(items.filter(i=>i.cat===k),L.bal)}</div>`;
+  h+=`<div class="list">${shopCards(items.filter(i=>i.cat===k).sort((a,b)=>(a.lv||1)-(b.lv||1)||a.cost-b.cost),L)}</div>`;
  }
  h+=`<h3 class="hud">Request a custom favour</h3><form class="box" id="customForm"><div><label for="cT">What do you want?</label><input type="text" id="cT" maxlength="70" required placeholder="Watch the footy with me, no complaints"></div>
  <div><label for="cC">What you'll pay</label><div class="money"><input type="number" id="cC" min="1" max="5000" inputmode="numeric" required placeholder="40"></div><p class="hint">Blaise can turn it down, and you'll get the cash back.</p></div>
@@ -260,9 +345,23 @@ function vOrders(){
  const os=[...D.orders].sort((a,b)=>b.createdAt-a.createdAt);
  return `<h2 class="hud">My favours</h2><p class="sub">Favours you've bought. Blaise marks them delivered.</p><div class="list">${os.length?os.map(o=>oItem(o,'')).join(''):none('Nothing bought yet. Do some quests, then hit the shop.')}</div>`;
 }
+function vPlaces(){
+ const res=P.results.length?`<div class="results">${P.results.map((r,i)=>`<button type="button" data-pres="${i}">${esc(r.name)}</button>`).join('')}</div>`:'';
+ return `<h2 class="hud">Places</h2><p class="sub">Pin your own spots to the map: home, her work, your favourite café. You both see them, and Blaise can use them for quests.</p>
+ <form class="box" id="pform" autocomplete="off">
+  <div><label for="pN">Name</label><input type="text" id="pN" maxlength="40" required placeholder="Blaise's work" value="${esc(P.name)}"></div>
+  <div><span class="lbl">Icon</span><div class="chips iconpick">${PLACE_ICONS.map(k=>`<button type="button" class="chip" data-pi="${k}" aria-pressed="${P.icon===k}" aria-label="${k.slice(2)}">${pIcon(k)}</button>`).join('')}</div></div>
+  <div><label for="pQ">Location</label>
+  ${P.lat==null?`<div class="where"><input type="search" id="pQ" maxlength="80" placeholder="Search an address" value="${esc(P.q)}" enterkeyhint="search"><button type="button" class="btn ghost" data-do="pfind">Find</button></div>
+  <div class="acts" style="margin-top:8px"><button type="button" class="btn ghost" data-do="pdrop">Tap on map</button><button type="button" class="btn ghost" data-do="phere">Where I am</button></div>${res}`
+  :`<div class="picked"><span>📍 Pinned on the map</span><button type="button" data-do="pclear">Change</button></div>`}</div>
+  <div><button class="btn" type="submit">Save place</button></div></form>
+ <h3 class="hud">Saved places</h3><div class="list">${D.places.length?D.places.map(p=>`<div class="item" data-k="places" data-id="${esc(p.id)}"><div class="ico">${pIcon(p.icon)}</div><div><p class="it hud" data-goto="${esc(p.id)}">${esc(p.name)}</p><div class="acts"><button class="btn ghost" data-do="del">Remove</button></div></div><span></span></div>`).join(''):none('No saved places yet.')}</div>`;
+}
 function vPost(){
  const lib=LIB.filter(l=>l[0]===F.lc);
  const res=F.results.length?`<div class="results">${F.results.map((r,i)=>`<button type="button" data-res="${i}">${esc(r.name)}</button>`).join('')}</div>`:'';
+ const saved=D.places.length?`<div class="chips" style="margin-top:8px">${D.places.map(p=>`<button type="button" class="chip" data-usep="${esc(p.id)}">${pIcon(p.icon)}${esc(p.name)}</button>`).join('')}</div>`:'';
  const picked=F.lat!=null?`<div class="picked"><span>📍 ${esc(F.place)}</span><button type="button" data-do="clearplace">Change</button></div>`:'';
  return `<h2 class="hud">Post a quest for Angus</h2><p class="sub">Pick one from the list or write your own. Pay is roughly what you'd pay someone to do it.</p>
  <div class="chips" style="margin-bottom:12px">${QCATS.map(([k,n])=>`<button class="chip" data-lc="${k}" aria-pressed="${F.lc===k}">${icon(k)}${n}</button>`).join('')}</div>
@@ -272,7 +371,7 @@ function vPost(){
   <div><label for="fN">Note for Angus</label><textarea id="fN" maxlength="200" placeholder="Iced americano please. I'm so tired">${esc(F.note)}</textarea></div>
   <div><label for="fQ">Where</label>
    ${F.lat==null?`<div class="where"><input type="search" id="fQ" maxlength="80" placeholder="Café, shop or address" value="${esc(F.q)}" enterkeyhint="search"><button type="button" class="btn ghost" data-do="find">Find</button></div>
-   <div class="acts" style="margin-top:8px"><button type="button" class="btn ghost" data-do="droppin">Tap on map</button><button type="button" class="btn ghost" data-do="here">Where I am</button></div>${res}
+   <div class="acts" style="margin-top:8px"><button type="button" class="btn ghost" data-do="droppin">Tap on map</button><button type="button" class="btn ghost" data-do="here">Where I am</button></div>${res}${saved}
    <p class="hint">Optional. Leave it empty for jobs at home.</p>`:picked}
   </div>
   <div class="row2"><div><label for="fM">Pay</label><div class="money"><input type="number" id="fM" min="1" max="2000" inputmode="numeric" required value="${esc(F.pay)}"></div></div>
@@ -292,25 +391,30 @@ function vRewards(L){
  <form class="box" id="rform"><div><span class="lbl">Section</span><div class="chips">${RCATS.map(([k,n])=>`<button type="button" class="chip" data-rc="${k}" aria-pressed="${R.cat===k}">${icon(k)}${n}</button>`).join('')}</div></div>
  <div class="row2"><div><label for="rT">Reward</label><input type="text" id="rT" maxlength="70" required placeholder="Movie night, my treat" value="${esc(R.title)}"></div>
  <div><label for="rC">Price</label><div class="money"><input type="number" id="rC" min="1" max="5000" inputmode="numeric" required placeholder="35" value="${esc(R.cost)}"></div></div></div>
+ <div><span class="lbl">Unlocks at level</span><div class="chips">${[1,2,3,4,5,6,7,8,9,10].map(n=>`<button type="button" class="chip" data-rl="${n}" aria-pressed="${R.lv===n}">${n}</button>`).join('')}</div><p class="hint">Angus is level ${L.lvl} right now.</p></div>
  <div><button class="btn" type="submit">Add to shop</button></div></form>
- <h3 class="hud">Your added rewards</h3><div class="list">${D.shop.length?D.shop.map(s=>`<div class="item" data-k="shop" data-id="${esc(s.id)}"><div class="ico">${icon(s.cat)}</div><div><p class="it hud">${esc(s.title)}</p><div class="acts"><button class="btn ghost" data-do="del">Remove</button></div></div><span class="price">${money(s.cost)}</span></div>`).join(''):none('None yet. The built-in shop has '+SHOP.length+' rewards.')}</div>`;
+ <h3 class="hud">Your added rewards</h3><div class="list">${D.shop.length?D.shop.map(s=>`<div class="item" data-k="shop" data-id="${esc(s.id)}"><div class="ico">${icon(s.cat)}</div><div><p class="it hud">${esc(s.title)}</p><p class="meta">Level ${s.lv||1}</p><div class="acts"><button class="btn ghost" data-do="del">Remove</button></div></div><span class="price">${money(s.cost)}</span></div>`).join(''):none('None yet. The built-in shop has '+SHOP.length+' rewards.')}</div>`;
 }
 
-const TYPING=['fT','fN','fQ','fM','rT','rC','cT','cC'];
+const TYPING=['fT','fN','fQ','fM','rT','rC','cT','cC','pN','pQ'];
 function render(){
- const L=ledger();$('cash').textContent=Math.round(L.bal).toLocaleString('en-AU');$('cash').parentElement.style.color=L.bal<0?'var(--red)':'';
+ const L=ledger();$('lvl').textContent=L.lvl;$('rank').textContent=L.rank;$('xpfill').style.width=L.pct+'%';
+ if(store&&lastLvl!==null&&L.lvl>lastLvl&&role==='angus')setTimeout(()=>over('pass','Level up','Level '+L.lvl+' · '+L.rank+' · New rewards unlocked'),2600);
+ if(store)lastLvl=L.lvl;
+ $('cash').textContent=Math.round(L.bal).toLocaleString('en-AU');$('cash').parentElement.style.color=L.bal<0?'var(--red)':'';
  const open=openQ();
  const fin=D.quests.filter(q=>q.status==='done'||q.status==='wasted').sort((a,b)=>(b.doneAt||b.createdAt)-(a.doneAt||a.createdAt));
  if(!open.find(q=>q.id===selId))selId=open[0]?.id||null;
  if(!TABS[role].some(t=>t[0]===tab))tab=TABS[role][0][0];
  renderMap();renderCard();renderTabs();
  if(TYPING.includes(document.activeElement?.id))return; // don't wipe a form mid-typing
- $('view').innerHTML={log:()=>vLog(open,fin),shop:()=>vShop(L),orders:vOrders,post:vPost,mine:()=>vMine(open,fin),deliver:vDeliver,rewards:()=>vRewards(L)}[tab]();
+ $('view').innerHTML={log:()=>vLog(open,fin),shop:()=>vShop(L),orders:vOrders,post:vPost,mine:()=>vMine(open,fin),deliver:vDeliver,rewards:()=>vRewards(L),places:vPlaces}[tab]();
 }
 
 /* ---------- events ---------- */
 function setRole(r){role=r;ls.set('sq-role',r);$('rA').setAttribute('aria-pressed',r==='angus');$('rB').setAttribute('aria-pressed',r==='blaise');tab=null;setSync($('sync').textContent.replace(/Invite \w+$/,''));render()}
 $('rA').onclick=()=>setRole('angus');$('rB').onclick=()=>setRole('blaise');
+function pgrab(){if(!$('pN'))return;P.name=$('pN').value;if($('pQ'))P.q=$('pQ').value}
 function grab(){if(!$('fT'))return;F.title=$('fT').value;F.note=$('fN').value;F.pay=$('fM').value;if($('fQ'))F.q=$('fQ').value}
 async function doFind(){grab();const q=F.q.trim();if(!q)return;toast('Searching…',q);
  try{F.results=await search(q);if(!F.results.length)toast('Nothing found','Try a street name or suburb')}catch(e){toast('Search failed','Check your connection')}render()}
@@ -318,37 +422,48 @@ async function doFind(){grab();const q=F.q.trim();if(!q)return;toast('Searching�
 document.addEventListener('click',async e=>{
  if(e.target.closest('#invite')){const link=inviteLink();
   try{if(navigator.share)await navigator.share({title:'Side Quests',text:'Join my Side Quests game',url:link});else{await navigator.clipboard.writeText(link);toast('Invite link copied','Send it to '+(role==='angus'?'Blaise':'Angus'))}}catch(x){}return}
- const t=e.target.closest('[data-tab]');if(t){grab();tab=t.dataset.tab;picking=false;$('pickHint').hidden=true;render();return}
+ const t=e.target.closest('[data-tab]');if(t){grab();pgrab();tab=t.dataset.tab;picking=null;$('pickHint').hidden=true;render();return}
  const sel=e.target.closest('[data-sel]');if(sel){selId=sel.dataset.sel;const q=D.quests.find(x=>x.id===selId);if(q&&hasLL(q))go([q.lat,q.lng],Math.max(map.getZoom(),15));render();window.scrollTo({top:0,behavior:'smooth'});return}
  const lc=e.target.closest('[data-lc]');if(lc){grab();F.lc=lc.dataset.lc;render();return}
  const lb=e.target.closest('[data-lib]');if(lb){grab();const t=lb.dataset.lib;F.pick=t;if(t){const l=LIB.find(x=>x[1]===t);F.cat=l[0];F.title=l[1];F.pay=l[2]}else{F.cat=F.lc;F.title='';F.pay=''}render();$(t?'fN':'fT')?.focus();return}
  const wb=e.target.closest('[data-when]');if(wb){grab();F.when=wb.dataset.when;render();return}
+ const pi=e.target.closest('[data-pi]');if(pi){pgrab();P.icon=pi.dataset.pi;render();return}
+ const pr=e.target.closest('[data-pres]');if(pr){pgrab();const r=P.results[+pr.dataset.pres];P.lat=r.lat;P.lng=r.lng;if(!P.name)P.name=r.name.split(',')[0];P.results=[];go([r.lat,r.lng],16);render();return}
+ const up=e.target.closest('[data-usep]');if(up){grab();const p=D.places.find(x=>x.id===up.dataset.usep);if(p){F.lat=p.lat;F.lng=p.lng;F.place=p.name;F.results=[];go([p.lat,p.lng],16);render()}return}
+ const gt=e.target.closest('[data-goto]');if(gt){const p=D.places.find(x=>x.id===gt.dataset.goto);if(p){go([p.lat,p.lng],16);window.scrollTo({top:0,behavior:'smooth'})}return}
  const rs=e.target.closest('[data-res]');if(rs){grab();const r=F.results[+rs.dataset.res];F.lat=r.lat;F.lng=r.lng;F.place=r.name;F.results=[];go([r.lat,r.lng],16);render();return}
  const rc=e.target.closest('[data-rc]');if(rc){R.title=$('rT').value;R.cost=$('rC').value;R.cat=rc.dataset.rc;render();return}
+ const rl=e.target.closest('[data-rl]');if(rl){R.title=$('rT').value;R.cost=$('rC').value;R.lv=+rl.dataset.rl;render();return}
  const b=e.target.closest('[data-do]');if(!b)return;const d=b.dataset.do;
  if(d==='spice'){spicy=!spicy;ls.set('sq-spicy',spicy);render();return}
  if(d==='find'){doFind();return}
- if(d==='droppin'){grab();picking=true;$('pickHint').hidden=false;window.scrollTo({top:0,behavior:'smooth'});return}
+ if(d==='droppin'){grab();picking='quest';$('pickHint').hidden=false;window.scrollTo({top:0,behavior:'smooth'});return}
  if(d==='here'){grab();navigator.geolocation?.getCurrentPosition(async p=>{F.lat=+p.coords.latitude.toFixed(6);F.lng=+p.coords.longitude.toFixed(6);F.place='Where Blaise is';go([F.lat,F.lng],16);render();const n=await reverse(F.lat,F.lng);if(n){F.place=n;render()}},()=>toast('Location is off','Allow location for Side Quests in Settings'));return}
+ if(d==='pfind'){pgrab();const q=P.q.trim();if(!q)return;toast('Searching…',q);try{P.results=await search(q);if(!P.results.length)toast('Nothing found','Try a street name or suburb')}catch(x){toast('Search failed','Check your connection')}render();return}
+ if(d==='pdrop'){pgrab();picking='place';$('pickHint').hidden=false;window.scrollTo({top:0,behavior:'smooth'});return}
+ if(d==='phere'){pgrab();if(me){P.lat=+me[0].toFixed(6);P.lng=+me[1].toFixed(6);go(me,16);render()}else navigator.geolocation?.getCurrentPosition(p=>{P.lat=+p.coords.latitude.toFixed(6);P.lng=+p.coords.longitude.toFixed(6);go([P.lat,P.lng],16);render()},()=>toast('Location is off','Allow location for Side Quests in Settings'));return}
+ if(d==='pclear'){pgrab();P.lat=P.lng=null;render();return}
  if(d==='clearplace'){grab();F.lat=F.lng=null;F.place='';F.q='';render();return}
- if(d==='buy'){const it=allShop().find(x=>x.id===b.closest('[data-shop]').dataset.shop);if(!it||ledger().bal<it.cost)return;
+ if(d==='buy'){const it=allShop().find(x=>x.id===b.closest('[data-shop]').dataset.shop);if(!it||ledger().bal<it.cost||ledger().lvl<(it.lv||1))return;
   put('orders',{id:uid('o'),title:it.title,cat:it.cat,cost:+it.cost,status:'pending',createdAt:Date.now()});over('buy','Favour unlocked',it.title+' · −'+money(it.cost));return}
  const row=b.closest('.item');if(!row)return;const k=row.dataset.k,id=row.dataset.id;const o=D[k].find(x=>x.id===id);if(!o)return;
  if(d==='accept'){patch(k,id,{status:'active'});toast('Quest accepted',o.title)}
- if(d==='pass'){patch(k,id,{status:'done',doneAt:Date.now()});over('pass','Mission passed','+'+money(pay(o))+' · Blaise appreciates this')}
+ if(d==='pass'){patch(k,id,{status:'done',doneAt:Date.now()});over('pass','Mission passed','+'+money(pay(o))+'  ·  +'+xpOf(o)+' XP')}
  if(d==='waste'){patch(k,id,{status:'wasted',doneAt:Date.now()});over('dead','Wasted',o.title)}
  if(d==='deliver'){patch(k,id,{status:'delivered',doneAt:Date.now()});toast('Delivered',o.title)}
  if(d==='decline'){if(b.dataset.sure){patch(k,id,{status:'declined'});toast('Declined and refunded',o.title)}else{b.dataset.sure=1;b.textContent='Tap again to decline'}}
  if(d==='del'){if(b.dataset.sure)del(k,id);else{b.dataset.sure=1;b.textContent='Tap again to confirm'}}
 });
-document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='fQ'){e.preventDefault();doFind()}});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='fQ'){e.preventDefault();doFind()}if(e.key==='Enter'&&e.target.id==='pQ'){e.preventDefault();document.querySelector('[data-do=pfind]')?.click()}});
 document.addEventListener('submit',e=>{e.preventDefault();const f=e.target;
  if(f.id==='qform'){grab();const title=F.title.trim(),p=Math.round(+F.pay);if(!title||!(p>0))return;
   const q={id:uid('q'),title,note:F.note.trim(),place:F.lat!=null?F.place:'',cat:F.pick?F.cat:F.lc,when:F.when,pay:p,status:'new',createdAt:Date.now()};
   if(F.lat!=null){q.lat=F.lat;q.lng=F.lng}
   put('quests',q);F={...F,pick:null,title:'',note:'',place:'',lat:null,lng:null,q:'',results:[],pay:''};document.activeElement.blur();toast('Quest sent','Angus will see it on his map');render()}
+ if(f.id==='pform'){pgrab();const name=P.name.trim();if(!name)return;if(P.lat==null){toast('Pick a location','Search, tap the map or use where you are');return}
+  put('places',{id:uid('p'),name,icon:P.icon,lat:P.lat,lng:P.lng,createdAt:Date.now()});P={name:'',icon:P.icon,lat:null,lng:null,q:'',results:[]};document.activeElement.blur();toast('Place saved',name);render()}
  if(f.id==='rform'){const title=$('rT').value.trim(),c=Math.round(+$('rC').value);if(!title||!(c>0))return;
-  put('shop',{id:uid('r'),title,cost:c,cat:R.cat,createdAt:Date.now()});R={cat:R.cat,title:'',cost:''};document.activeElement.blur();toast('Added to the shop',title);render()}
+  put('shop',{id:uid('r'),title,cost:c,cat:R.cat,lv:R.lv,createdAt:Date.now()});R={cat:R.cat,title:'',cost:'',lv:R.lv};document.activeElement.blur();toast('Added to the shop',title);render()}
  if(f.id==='customForm'){const title=$('cT').value.trim(),c=Math.round(+$('cC').value);if(!title||!(c>0))return;
   if(ledger().bal<c){toast('Not enough cash','You have '+money(ledger().bal));return}
   put('orders',{id:uid('o'),title,cat:'other',cost:c,custom:true,status:'pending',createdAt:Date.now()});document.activeElement.blur();over('buy','Request sent',title+' · −'+money(c))}
