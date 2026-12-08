@@ -205,22 +205,31 @@ let hb=null;
 function clearHB(){hb=null;$('bcard').hidden=true;if(mapReady)map.getSource('hbld')?.setData({type:'FeatureCollection',features:[]})}
 async function tapBuilding(pt,ll){
  if(!mapReady)return;
- const fs=map.queryRenderedFeatures([[pt.x-4,pt.y-4],[pt.x+4,pt.y+4]],{layers:['bld']});
- if(!fs.length){clearHB();return}
- const f=fs[0],g=f.geometry,ring=(g.type==='Polygon'?g.coordinates[0]:g.type==='MultiPolygon'?g.coordinates[0][0]:null);if(!ring)return;
+ // the exact tapped spot only; in 3D the hit closest to the camera comes first
+ let f=map.queryRenderedFeatures(pt,{layers:['bld']})[0];
+ let ring=f&&(f.geometry.type==='Polygon'?f.geometry.coordinates[0]:f.geometry.type==='MultiPolygon'?f.geometry.coordinates[0][0]:null);
+ if(!ring){ // flat view or a tap on the footprint: find the footprint under the finger
+  for(const g of map.querySourceFeatures('omt',{sourceLayer:'building'})){const polys=g.geometry.type==='Polygon'?[g.geometry.coordinates]:g.geometry.type==='MultiPolygon'?g.geometry.coordinates:[];
+   const p=polys.find(p=>inRing(ll.lng,ll.lat,p[0]));if(p){f=g;ring=p[0];break}}
+ }
+ if(!ring){clearHB();return}
  const json=JSON.stringify({r:ring.map(([x,y])=>[+x.toFixed(6),+y.toFixed(6)]),h:+(f.properties.render_height||6),b:+(f.properties.render_min_height||0)});
  let sx=0,sy=0;ring.forEach(([x,y])=>{sx+=x;sy+=y});const c=[sy/ring.length,sx/ring.length];
  hb={json,lat:c[0],lng:c[1],name:'',addr:''};const mine=hb;
  map.getSource('hbld').setData(bldFeature(json));
- // a named shop or café drawn inside the building wins; otherwise ask OpenStreetMap
- const box=ring.reduce((b,[x,y])=>{const p=map.project([x,y]);return[[Math.min(b[0][0],p.x),Math.min(b[0][1],p.y)],[Math.max(b[1][0],p.x),Math.max(b[1][1],p.y)]]},[[1e9,1e9],[-1e9,-1e9]]);
- const poi=map.queryRenderedFeatures(box,{layers:['poi']}).find(p=>p.properties.name&&inRing(p.geometry.coordinates[0],p.geometry.coordinates[1],ring));
- showBCard(poi?poi.properties.name:'Looking up…','');
- try{const r=await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&lat=${c[0]}&lon=${c[1]}`);const j=await r.json();if(hb!==mine)return;
-  const a=j.address||{},street=[a.house_number,a.road].filter(Boolean).join(' '),sub=a.suburb||a.town||a.city||'';
-  const name=poi?poi.properties.name:(j.name&&j.name!==a.road?j.name:'');
-  hb.name=name||street||'Unnamed building';hb.addr=name?[street,sub].filter(Boolean).join(', '):sub;showBCard(hb.name,hb.addr);
- }catch(e){if(hb===mine){hb.name=poi?poi.properties.name:'Building';showBCard(hb.name,'')}}
+ // names and house numbers that sit inside this building's outline, from the map data itself
+ const inside=l=>map.querySourceFeatures('omt',{sourceLayer:l}).filter(p=>p.geometry.type==='Point'&&inRing(p.geometry.coordinates[0],p.geometry.coordinates[1],ring));
+ const pois=inside('poi').filter(p=>p.properties.name).sort((a,b)=>(a.properties.rank||99)-(b.properties.rank||99));
+ const nums=[...new Set(inside('housenumber').map(p=>p.properties.housenumber).filter(Boolean))];
+ const name=pois[0]?.properties.name||'';
+ showBCard(name||(nums.length?nums.join(', '):'Looking up…'),name&&pois.length>1?'+ '+(pois.length-1)+' more inside':'');
+ try{const r=await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=17&addressdetails=1&lat=${c[0].toFixed(6)}&lon=${c[1].toFixed(6)}`);const j=await r.json();if(hb!==mine)return;
+  const a=j.address||{},sub=a.suburb||a.town||a.city||'';
+  const num=nums.length?nums.join(', '):(j.osm_type==='way'&&j.category==='building'?a.house_number:'');
+  const street=[num,a.road].filter(Boolean).join(' ');
+  const more=pois.length>1?' · also '+pois.slice(1,3).map(p=>p.properties.name).join(', '):'';
+  hb.name=name||street||'Building';hb.addr=(name?[street,sub]:[sub]).filter(Boolean).join(', ')+more;showBCard(hb.name,hb.addr);
+ }catch(e){if(hb===mine){hb.name=name||(nums.length?nums.join(', '):'Building');showBCard(hb.name,'')}}
 }
 function showBCard(t,sub){const b=$('bcard');b.hidden=false;
  b.innerHTML=`<button class="qx" data-do="closeb" aria-label="Close">×</button><b class="hud">${esc(t)}</b>${sub?`<span>${esc(sub)}</span>`:''}${role==='blaise'&&hb?`<div class="acts"><button class="btn" data-do="questhere">Make a quest here</button></div>`:''}`}
