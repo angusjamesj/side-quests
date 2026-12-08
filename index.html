@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Side Quests</title>
+<meta name="theme-color" content="#232741">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Side Quests">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <h1 class="logo hud">Side<span>Quests</span></h1>
+    <div class="cash hud" aria-live="polite" title="Angus's cash">$<span id="cash">0</span></div>
+    <div class="role" role="group" aria-label="Who is using this phone?">
+      <button id="rA" aria-pressed="true">I'm Angus</button>
+      <button id="rB" aria-pressed="false">I'm Blaise</button>
+    </div>
+    <div class="sync" id="sync">Connecting…</div>
+  </div>
+</header>
+
+<section class="mapbox" aria-label="Quest map">
+  <div id="map"></div>
+  <button class="locate" id="locate" aria-label="Show where I am">
+    <svg viewBox="0 0 20 20" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="6"/><circle cx="10" cy="10" r="2" fill="currentColor"/><path d="M10 1v3M10 16v3M1 10h3M16 10h3"/></svg>
+  </button>
+  <div id="pickHint" class="pickhint hud" hidden>Tap the map to drop the quest pin</div>
+  <div id="qcard"></div>
+</section>
+
+<nav class="tabs" aria-label="Sections"><div class="wrap" role="tablist" id="tabs"></div></nav>
+<main class="wrap" id="view"></main>
+
+<div class="over" id="over" hidden role="status"><div><h3 class="hud" id="oT"></h3><p id="oS"></p></div></div>
+<div id="toastBox" aria-live="polite"></div>
+
+<div class="setup" id="setup" hidden>
+  <div class="setup-in">
+    <h2 class="logo hud">Side<span>Quests</span></h2>
+    <p>Real-life side quests for two. One of you starts a game, then sends the invite link to the other.</p>
+    <button class="btn" id="newGame">Start a new game</button>
+    <p class="hint">Got an invite link? Just open it on this phone.</p>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>

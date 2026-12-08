@@ -1,0 +1,12 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Each game lives under a long random code that only the two of you have.
+    // Nobody can list games, so the code works like a shared password.
+    match /games/{game}/{col}/{id} {
+      allow read, write: if request.auth != null
+        && game.size() >= 16
+        && col in ['quests', 'orders', 'shop'];
+    }
+  }
+}
