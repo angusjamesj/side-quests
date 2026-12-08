@@ -37,12 +37,22 @@
   </button>
   <div id="pickHint" class="pickhint hud" hidden>Tap the map to drop a pin</div>
   <div id="areaTag" class="areatag hud" hidden></div>
+  <div id="angusLoc" class="angusloc" hidden></div>
   <div id="qcard"></div>
 </section>
 
 <nav class="tabs" aria-label="Sections"><div class="wrap" role="tablist" id="tabs"></div></nav>
 <main class="wrap" id="view"></main>
 
+<nav class="bnav" aria-label="Main">
+  <button data-screen="list"><svg viewBox="0 0 20 20" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 5h10M7 10h10M7 15h10M3 5h.01M3 10h.01M3 15h.01"/></svg><span>List</span></button>
+  <button data-screen="places"><svg viewBox="0 0 20 20" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 18s6-5.5 6-10a6 6 0 0 0-12 0c0 4.5 6 10 6 10zM10 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4"/></svg><span>Places</span></button>
+  <button data-screen="home" class="home" aria-label="Home"><i><svg viewBox="0 0 20 20" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10 10 3l7 7M5 8.5V17h10V8.5M8 17v-5h4v5"/></svg></i><b id="homeBadge"></b></button>
+  <button data-screen="shop"><svg viewBox="0 0 20 20" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h12l-1 10H5zM7 7a3 3 0 0 1 6 0"/></svg><span>Shop</span></button>
+  <button data-screen="settings"><svg viewBox="0 0 20 20" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM16.2 12a1.4 1.4 0 0 0 .3 1.5l.1.1a1.7 1.7 0 1 1-2.4 2.4l-.1-.1a1.4 1.4 0 0 0-2.3 1V17a1.7 1.7 0 0 1-3.4 0v-.1a1.4 1.4 0 0 0-2.3-1l-.1.1a1.7 1.7 0 1 1-2.4-2.4l.1-.1a1.4 1.4 0 0 0-1-2.3H2.6a1.7 1.7 0 0 1 0-3.4h.1a1.4 1.4 0 0 0 1-2.3l-.1-.1A1.7 1.7 0 1 1 6 3l.1.1a1.4 1.4 0 0 0 2.3-1V2a1.7 1.7 0 0 1 3.4 0v.1a1.4 1.4 0 0 0 2.3 1l.1-.1a1.7 1.7 0 1 1 2.4 2.4l-.1.1a1.4 1.4 0 0 0 1 2.3h.1a1.7 1.7 0 0 1 0 3.4h-.1a1.4 1.4 0 0 0-1.3.8z"/></svg><span>Settings</span></button>
+</nav>
+<div class="sheet" id="sheet" hidden><div class="sheet-in" id="sheetBody" role="dialog" aria-label="Shopping list"></div></div>
+<div class="modal" id="modal" hidden><div class="modal-in" role="alertdialog" aria-labelledby="mT"><h3 class="hud" id="mT"></h3><p id="mS"></p><div class="acts"><button class="btn ghost" id="mNo">Cancel</button><button class="btn red" id="mOk">Confirm</button></div></div></div>
 <div class="over" id="over" hidden role="status"><div><h3 class="hud" id="oT"></h3><p id="oS"></p></div></div>
 <div id="toastBox" aria-live="polite"></div>
 

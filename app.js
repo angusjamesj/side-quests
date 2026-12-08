@@ -60,8 +60,10 @@ if(game){ls.set('sq-game',game);history.replaceState(null,'',location.pathname+'
 const inviteLink=()=>location.origin+location.pathname+'?g='+encodeURIComponent(game)+'&r='+(role==='angus'?'blaise':'angus');
 
 /* ---------- state ---------- */
-let role=ls.get('sq-role','angus'),tab=null,spicy=ls.get('sq-spicy',false);
-let D={quests:[],orders:[],shop:[],places:[]},store=null,selId=null,prev=null,me=null,picking=null,fitted=false,mapReady=false,inArea=null,warned=false;
+let role=ls.get('sq-role','angus'),tab=null,screen='home',spicy=ls.get('sq-spicy',false);
+let S={title:'',items:[],note:'',pay:''},sheetId=null,sheetShown=new Set();
+let THEME=ls.get('sq-theme',{follow:true,mode:'light'}),UI=ls.get('sq-ui',100),SHARE=ls.get('sq-share',true),lastShare=null;
+let D={quests:[],orders:[],shop:[],places:[],presence:[]},store=null,selId=null,prev=null,me=null,picking=null,fitted=false,mapReady=false,inArea=null,warned=false;
 let P={name:'',icon:'p-home',lat:null,lng:null,q:'',results:[]};
 let lastLvl=null;
 let seen=new Set(ls.get('sq-seen',[]));
@@ -69,7 +71,16 @@ let F={lc:'coffee',pick:null,cat:'coffee',title:'',note:'',place:'',lat:null,lng
 let R={cat:'care',title:'',cost:'',lv:1};
 
 /* ---------- map ---------- */
-const dark=matchMedia('(prefers-color-scheme: dark)').matches;
+const MQ=matchMedia('(prefers-color-scheme: dark)');
+let dark=THEME.follow?MQ.matches:THEME.mode==='dark';
+function applyTheme(){
+ const was=dark;dark=THEME.follow?MQ.matches:THEME.mode==='dark';
+ if(THEME.follow)document.documentElement.removeAttribute('data-theme');else document.documentElement.dataset.theme=THEME.mode;
+ document.getElementById('map').classList.toggle('night',dark);
+ if(was!==dark&&typeof map!=='undefined'){mapReady=false;map.setStyle(gtaStyle(dark),{diff:false})}
+}
+MQ.addEventListener?.('change',()=>{if(THEME.follow)applyTheme()});
+function applyUI(){document.documentElement.style.setProperty('--ui',UI/100)}
 /* Map place icons, drawn like the mission pins: dark badge, coloured ring and line icon */
 const PI={
  fuel:'M4 17V4h8v13M3 17h10M5.5 7h5M12 8h2l1.5 2v5a1 1 0 0 0 2 0V8l-2-2',
@@ -126,8 +137,8 @@ function gtaStyle(night){
    {id:'minor',type:'line','source':'omt','source-layer':'transportation',filter:cls(['minor','service','tertiary']),layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':c.minor,'line-width':w(.4,4,14)}},
    {id:'major',type:'line','source':'omt','source-layer':'transportation',filter:cls(['primary','secondary','trunk']),layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':c.major,'line-width':w(1.2,7,22)}},
    {id:'motor',type:'line','source':'omt','source-layer':'transportation',filter:cls(['motorway']),layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':c.motor,'line-width':w(1.6,9,26)}},
-   {id:'poi',type:'symbol','source':'omt','source-layer':'poi',minzoom:14.5,filter:['!=',POI_IMG,'none'],
-    layout:{'icon-image':POI_IMG,'icon-size':['interpolate',['linear'],['zoom'],14.5,.75,17,1],'symbol-sort-key':['get','rank'],'icon-padding':4,
+   {id:'poi',type:'symbol','source':'omt','source-layer':'poi',minzoom:13.2,filter:['!=',POI_IMG,'none'],
+    layout:{'icon-image':POI_IMG,'icon-size':['interpolate',['linear'],['zoom'],13.2,.6,15,.85,17,1],'symbol-sort-key':['get','rank'],'icon-padding':2,
      'text-field':['step',['zoom'],'',16.5,['get','name']],'text-font':['Noto Sans Bold'],'text-size':10,'text-offset':[0,1.5],'text-anchor':'top','text-optional':true,'text-max-width':7},
     paint:{'text-color':c.road,'text-halo-color':c.halo,'text-halo-width':1.4}},
    {id:'roadname',type:'symbol','source':'omt','source-layer':'transportation_name',minzoom:14,filter:cls(['primary','secondary','tertiary','minor','trunk']),
@@ -141,21 +152,22 @@ const ML=window.maplibregl;
 const map=new ML.Map({container:'map',style:gtaStyle(dark),center:[MELB[1],MELB[0]],zoom:14,attributionControl:{compact:true},dragRotate:false,pitchWithRotate:false,touchPitch:false});
 map.touchZoomRotate.disableRotation();
 map.on('styleimagemissing',e=>{if(POIS[e.id]&&!map.hasImage(e.id))map.addImage(e.id,drawPoi(e.id),{pixelRatio:2})});
-if(dark)document.getElementById('map').classList.add('night');
+applyTheme();applyUI();
 const go=(ll,z)=>map.flyTo({center:[ll[1],ll[0]],zoom:z,speed:1.4});
 let pins=[],meMarker=null;
 function pinEl(q,cls,onClick){const el=document.createElement('div');el.innerHTML=`<div class="qpin ${cls}"><span class="ring"></span><span class="drop">${icon(q.cat)}</span>${q.pay!=null||q.hearts?`<span class="hb">${money(pay(q))}</span>`:''}</div>`;
  if(onClick)el.addEventListener('click',e=>{e.stopPropagation();onClick()});return el}
 const addPin=(lat,lng,el,z)=>{el.style.zIndex=z||1;const m=new ML.Marker({element:el,anchor:'bottom'}).setLngLat([lng,lat]).addTo(map);pins.push(m)};
 
-map.on('load',()=>{
+map.on('style.load',()=>{
+ if(map.getSource('areas'))return;
  map.addSource('areas',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
  map.addLayer({id:'area-fill',type:'fill',source:'areas',paint:{'fill-color':'#b45cff','fill-opacity':.3}},'poi');
  map.addLayer({id:'area-line',type:'line',source:'areas',paint:{'line-color':'#b45cff','line-width':2,'line-opacity':.9}},'poi');
  mapReady=true;renderMap();purpleMap(!!inArea);
 });
 map.on('click',async e=>{
- if(!picking)return;
+ if(!picking){if(selId){selId=null;render()}return}
  const who=picking;picking=null;$('pickHint').hidden=true;
  const lat=+e.lngLat.lat.toFixed(6),lng=+e.lngLat.lng.toFixed(6);
  const T=who==='place'?P:F;
@@ -179,7 +191,7 @@ function checkArea(){
  let best=null,bd=1e9;
  for(const q of openQ()){if(!hasLL(q))continue;const d=km(me,[q.lat,q.lng])*1000;if(d<bd){bd=d;best=q}}
  if(best&&bd<=AREA){
-  if(!inArea||inArea.id!==best.id){setArea(best);toast('Mission area',best.title);warned=false}
+  if(!inArea||inArea.id!==best.id){setArea(best);toast('Mission area',best.title);warned=false;if(best.items?.length>1&&!sheetShown.has(best.id)){sheetShown.add(best.id);openSheet(best.id)}}
   if(bd>=AREA-WARN&&!warned){warned=true;navigator.vibrate?.(200);$('areaTag').classList.add('warn');$('areaTag').textContent='Leaving mission area';}
   else if(bd<AREA-WARN-3&&warned){warned=false;$('areaTag').classList.remove('warn');$('areaTag').textContent='In mission area · '+best.title}
  }else if(inArea){const left=inArea;setArea(null);const still=openQ().some(q=>q.id===left.id);if(still)over('dead','Left mission area',left.title+' is still open')}
@@ -193,7 +205,7 @@ function startLocate(){
   const first=!me;me=[p.coords.latitude,p.coords.longitude];ls.set('sq-loc',true);
   if(!meMarker){const el=document.createElement('div');el.className='me';el.style.zIndex=5;meMarker=new ML.Marker({element:el}).setLngLat([me[1],me[0]]).addTo(map)}else meMarker.setLngLat([me[1],me[0]]);
   if(first&&!fitted)go(me,15);
-  renderCard();checkArea();
+  renderCard();checkArea();shareLoc();
  },e=>{$('locate').classList.remove('on');toast('Location is off','Allow location for Side Quests in Settings')},{enableHighAccuracy:true,maximumAge:3000});
 }
 $('locate').onclick=()=>{if(me)go(me,16);else startLocate()};
@@ -231,7 +243,7 @@ function err(e){setSync('Couldn\'t save: '+(e&&e.message||'try again'))}
 function setSync(t){$('sync').innerHTML=`<span>${esc(t)}</span>${game?`<button id="invite">Invite ${role==='angus'?'Blaise':'Angus'}</button>`:''}`}
 
 async function connect(){
- if(!firebaseConfig){store=local;D={quests:[],orders:[],shop:[],places:[],...ls.get('sq-local-'+game,{})};setSync('Test mode: saved on this phone only');onData();return}
+ if(!firebaseConfig){store=local;D={quests:[],orders:[],shop:[],places:[],presence:[],...ls.get('sq-local-'+game,{})};setSync('Test mode: saved on this phone only');onData();return}
  setSync('Connecting…');
  const V='10.12.2',base=`https://www.gstatic.com/firebasejs/${V}/`;
  const [{initializeApp},{getAuth,signInAnonymously},fs]=await Promise.all([import(base+'firebase-app.js'),import(base+'firebase-auth.js'),import(base+'firebase-firestore.js')]);
@@ -244,9 +256,9 @@ async function connect(){
   patch:(c,id,p)=>fs.updateDoc(fs.doc(col(c),id),p),
   del:(c,id)=>fs.deleteDoc(fs.doc(col(c),id))};
  const got=new Set();
- for(const c of ['quests','orders','shop','places']){
+ for(const c of ['quests','orders','shop','places','presence']){
   fs.onSnapshot(col(c),snap=>{D[c]=snap.docs.map(d=>({...d.data(),id:d.id}));got.add(c);
-   if(got.size===4)setSync(snap.metadata.fromCache?'Offline: changes will sync later':'Synced with both phones');onData()},
+   if(got.size===5)setSync(snap.metadata.fromCache?'Offline: changes will sync later':'Synced with both phones');onData()},
    e=>setSync('Sync problem: '+(e&&e.message||'reopen the app')));
  }
 }
@@ -278,14 +290,14 @@ function qItem(q,acts){
  return `<div class="item${q.id===selId?' sel':''}" data-k="quests" data-id="${esc(q.id)}"><div class="ico">${icon(q.cat)}</div><div>
  <p class="it hud" data-sel="${esc(q.id)}">${esc(q.title)}</p>
  <p class="meta"><span class="st-chip c-${esc(q.status)}">${STL[q.status]||''}</span>${esc(q.when||'Whenever')}${q.place?' · '+esc(q.place):''}${dist} · ${ago(q.createdAt)}</p>
- ${q.note?`<p class="note">${esc(q.note)}</p>`:''}${acts?`<div class="acts">${acts}</div>`:''}</div>${amt}</div>`}
+ ${q.note?`<p class="note">${esc(q.note)}</p>`:''}${q.items?.length?`<button class="btn ghost listbtn" data-sheet="${esc(q.id)}">🛒 Shopping list · ${q.items.filter(i=>i.done).length}/${q.items.length}</button>`:''}${acts?`<div class="acts">${acts}</div>`:''}</div>${amt}</div>`}
 function oItem(o,acts){
  return `<div class="item" data-k="orders" data-id="${esc(o.id)}"><div class="ico">${icon(o.cat)}</div><div>
  <p class="it hud">${esc(o.title)}</p><p class="meta"><span class="st-chip c-${esc(o.status)}">${STL[o.status]||''}</span>${o.custom?'Custom request · ':''}${ago(o.createdAt)}</p>
  ${acts?`<div class="acts">${acts}</div>`:''}</div><span class="price${o.status==='declined'?'':' neg'}">${o.status==='declined'?'refunded':'−'+money(o.cost)}</span></div>`}
 const none=t=>`<div class="none">${t}</div>`;
 
-const TABS={angus:[['log','Quest log'],['shop','Rewards shop'],['orders','My favours'],['places','Places']],blaise:[['post','Post a quest'],['mine','Her quests'],['deliver','Favours to deliver'],['rewards','Shop items'],['places','Places']]};
+const TABS={angus:[['log','Quest log'],['orders','My favours']],blaise:[['post','Post a quest'],['slist','Shopping list'],['mine','Her quests'],['deliver','Favours to deliver']]};
 function renderTabs(){
  const badge={log:D.quests.filter(q=>q.status==='new').length,deliver:D.orders.filter(o=>o.status==='pending').length};
  $('tabs').innerHTML=TABS[role].map(([k,n])=>`<button class="tab" role="tab" data-tab="${k}" aria-selected="${tab===k}">${n}${badge[k]?`<span class="n">${badge[k]}</span>`:''}</button>`).join('');
@@ -296,22 +308,23 @@ function renderMap(){
  if(mapReady)map.getSource('areas')?.setData({type:'FeatureCollection',features:open.filter(hasLL).map(q=>circle(q.lat,q.lng,AREA))});
  for(const p of D.places){if(!hasLL(p))continue;const el=document.createElement('div');el.className='cpin';el.innerHTML=`<span class="cb" style="--c:${(POIS[p.icon]||POIS['p-star'])[1]}">${pIcon(p.icon)}</span><span class="cn">${esc(p.name)}</span>`;
   el.addEventListener('click',e=>{e.stopPropagation();toast('Saved place',p.name)});const m=new ML.Marker({element:el,anchor:'center'}).setLngLat([p.lng,p.lat]).addTo(map);pins.push(m)}
- if(tab==='places'&&P.lat!=null){const el=document.createElement('div');el.className='cpin draft';el.innerHTML=`<span class="cb" style="--c:${POIS[P.icon][1]}">${pIcon(P.icon)}</span><span class="cn">${esc(P.name||'New place')}</span>`;el.style.zIndex=6;pins.push(new ML.Marker({element:el,anchor:'center'}).setLngLat([P.lng,P.lat]).addTo(map))}
+ if(screen==='places'&&P.lat!=null){const el=document.createElement('div');el.className='cpin draft';el.innerHTML=`<span class="cb" style="--c:${POIS[P.icon][1]}">${pIcon(P.icon)}</span><span class="cn">${esc(P.name||'New place')}</span>`;el.style.zIndex=6;pins.push(new ML.Marker({element:el,anchor:'center'}).setLngLat([P.lng,P.lat]).addTo(map))}
  for(const q of open){if(!hasLL(q))continue;
-  addPin(q.lat,q.lng,pinEl(q,(q.id===selId?'sel ':'')+(q.status==='active'?'act':''),()=>{selId=q.id;if(role==='angus')tab='log';render()}),q.id===selId?3:1);
+  addPin(q.lat,q.lng,pinEl(q,(q.id===selId?'sel ':'')+(q.status==='active'?'act':''),()=>{selId=q.id;render()}),q.id===selId?3:1);
  }
- if(role==='blaise'&&tab==='post'&&F.lat!=null)addPin(F.lat,F.lng,pinEl({cat:F.pick?F.cat:F.lc},'draft'),4);
+ if(role==='blaise'&&screen==='home'&&(tab==='post'||tab==='slist')&&F.lat!=null)addPin(F.lat,F.lng,pinEl({cat:F.pick?F.cat:F.lc},'draft'),4);
  if(!fitted&&open.some(hasLL)){fitted=true;const pts=open.filter(hasLL).map(q=>[q.lng,q.lat]);if(me)pts.push([me[1],me[0]]);
   const b=pts.reduce((b,p)=>b.extend(p),new ML.LngLatBounds(pts[0],pts[0]));map.fitBounds(b,{padding:70,maxZoom:15,duration:0})}
 }
 function renderCard(){
  const s=openQ().find(q=>q.id===selId);
- if(!s){$('qcard').innerHTML=`<div class="empty-map"><span class="hud">${role==='angus'?'No quests. Free roam':'No open quests. Give him something to do'}</span></div>`;return}
+ if(!s){$('qcard').innerHTML=openQ().length?'':`<div class="empty-map"><span class="hud">${role==='angus'?'No quests. Free roam':'No open quests. Give him something to do'}</span></div>`;return}
  const d=me&&hasLL(s)?`<span class="dist">${fmtDist(km(me,[s.lat,s.lng]))}</span>`:'';
  const dir=hasLL(s)?`<a href="https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lng}" target="_blank" rel="noopener">Directions</a>`:'';
- $('qcard').innerHTML=`<div class="qcard">${s.status==='new'?'<span class="tag hud">New quest</span>':''}<div class="qhead"><div class="ini hud">B</div><p class="qt hud">${esc(s.title)}</p></div>
+ const list=s.items?.length?`<button class="btn ghost listbtn" data-sheet="${esc(s.id)}">🛒 Shopping list · ${s.items.filter(i=>i.done).length}/${s.items.length}</button>`:'';
+ $('qcard').innerHTML=`<div class="qcard"><button class="qx" data-do="closecard" aria-label="Close">×</button>${s.status==='new'?'<span class="tag hud">New quest</span>':''}<div class="qhead"><div class="ini hud">B</div><p class="qt hud">${esc(s.title)}</p></div>
   <p class="qa"><span>+${money(pay(s))}</span> <span class="xpt">+${xpOf(s)} XP</span> · Blaise will appreciate this</p>${s.note?`<p class="qn">${esc(s.note)}</p>`:''}
-  <div class="qp">${d}<span>${esc(s.place||'Anywhere')} · ${esc(s.when||'Whenever')}</span>${dir}</div></div>`;
+  <div class="qp">${d}<span>${esc(s.place||'Anywhere')} · ${esc(s.when||'Whenever')}</span>${dir}</div>${list}</div>`;
 }
 
 function vLog(open,fin){
@@ -358,11 +371,29 @@ function vPlaces(){
   <div><button class="btn" type="submit">Save place</button></div></form>
  <h3 class="hud">Saved places</h3><div class="list">${D.places.length?D.places.map(p=>`<div class="item" data-k="places" data-id="${esc(p.id)}"><div class="ico">${pIcon(p.icon)}</div><div><p class="it hud" data-goto="${esc(p.id)}">${esc(p.name)}</p><div class="acts"><button class="btn ghost" data-do="del">Remove</button></div></div><span></span></div>`).join(''):none('No saved places yet.')}</div>`;
 }
-function vPost(){
- const lib=LIB.filter(l=>l[0]===F.lc);
+function locBlock(){
  const res=F.results.length?`<div class="results">${F.results.map((r,i)=>`<button type="button" data-res="${i}">${esc(r.name)}</button>`).join('')}</div>`:'';
  const saved=D.places.length?`<div class="chips" style="margin-top:8px">${D.places.map(p=>`<button type="button" class="chip" data-usep="${esc(p.id)}">${pIcon(p.icon)}${esc(p.name)}</button>`).join('')}</div>`:'';
- const picked=F.lat!=null?`<div class="picked"><span>📍 ${esc(F.place)}</span><button type="button" data-do="clearplace">Change</button></div>`:'';
+ return F.lat==null?`<div class="where"><input type="search" id="fQ" maxlength="80" placeholder="Café, shop or address" value="${esc(F.q)}" enterkeyhint="search"><button type="button" class="btn ghost" data-do="find">Find</button></div>
+   <div class="acts" style="margin-top:8px"><button type="button" class="btn ghost" data-do="droppin">Tap on map</button><button type="button" class="btn ghost" data-do="here">Where I am</button></div>${res}${saved}`
+  :`<div class="picked"><span>📍 ${esc(F.place)}</span><button type="button" data-do="clearplace">Change</button></div>`;
+}
+/* Shopping list: Blaise types every item herself; it goes to Angus as one shopping quest with a checklist */
+const slPay=()=>Math.max(15,10+S.items.length*2);
+function vSList(){
+ return `<h2 class="hud">Shopping list</h2><p class="sub">Add each item, then send it as one shopping quest. Angus gets a checklist, and it pops up when he walks into the shop's mission area.</p>
+ <form class="box" id="sform" autocomplete="off">
+  <div><label for="sT">List name</label><input type="text" id="sT" maxlength="50" placeholder="Big shop" value="${esc(S.title)}"></div>
+  <div><label for="sI">Items</label><div class="where"><input type="text" id="sI" maxlength="60" placeholder="Oat milk (the barista one)" enterkeyhint="done"><button type="button" class="btn ghost" data-do="sadd">Add</button></div>
+   <ul class="slist">${S.items.map((t,i)=>`<li><span>${esc(t)}</span><button type="button" data-sdel="${i}" aria-label="Remove ${esc(t)}">×</button></li>`).join('')}</ul>
+   ${S.items.length?`<p class="hint">${S.items.length} item${S.items.length>1?'s':''}</p>`:'<p class="hint">No items yet.</p>'}</div>
+  <div><label for="sN">Note for Angus</label><textarea id="sN" maxlength="200" placeholder="Check the use-by dates">${esc(S.note)}</textarea></div>
+  <div><label for="fQ">Which shop</label>${locBlock()}<p class="hint">Optional, but the list only pops up automatically if the quest has a location.</p></div>
+  <div><label for="sM">Pay</label><div class="money"><input type="number" id="sM" min="1" max="2000" inputmode="numeric" value="${esc(S.pay||slPay())}"></div><p class="hint">Suggested ${money(slPay())} for ${S.items.length} item${S.items.length===1?'':'s'}.</p></div>
+  <div><button class="btn" type="submit" ${S.items.length?'':'disabled'}>Send list to Angus</button></div></form>`;
+}
+function vPost(){
+ const lib=LIB.filter(l=>l[0]===F.lc);
  return `<h2 class="hud">Post a quest for Angus</h2><p class="sub">Pick one from the list or write your own. Pay is roughly what you'd pay someone to do it.</p>
  <div class="chips" style="margin-bottom:12px">${QCATS.map(([k,n])=>`<button class="chip" data-lc="${k}" aria-pressed="${F.lc===k}">${icon(k)}${n}</button>`).join('')}</div>
  <div class="lib">${lib.map(([c,t,p])=>`<button data-lib="${esc(t)}" aria-pressed="${F.pick===t}"><span>${esc(t)}</span><span class="price">${money(p)}</span></button>`).join('')}<button data-lib="" aria-pressed="${F.pick===''}"><span>Write your own…</span><span class="price">$?</span></button></div>
@@ -370,9 +401,7 @@ function vPost(){
   <div><label for="fT">Quest</label><input type="text" id="fT" maxlength="60" required placeholder="Bring her coffee" value="${esc(F.title)}"></div>
   <div><label for="fN">Note for Angus</label><textarea id="fN" maxlength="200" placeholder="Iced americano please. I'm so tired">${esc(F.note)}</textarea></div>
   <div><label for="fQ">Where</label>
-   ${F.lat==null?`<div class="where"><input type="search" id="fQ" maxlength="80" placeholder="Café, shop or address" value="${esc(F.q)}" enterkeyhint="search"><button type="button" class="btn ghost" data-do="find">Find</button></div>
-   <div class="acts" style="margin-top:8px"><button type="button" class="btn ghost" data-do="droppin">Tap on map</button><button type="button" class="btn ghost" data-do="here">Where I am</button></div>${res}${saved}
-   <p class="hint">Optional. Leave it empty for jobs at home.</p>`:picked}
+   ${locBlock()}${F.lat==null?'<p class="hint">Optional. Leave it empty for jobs at home.</p>':''}
   </div>
   <div class="row2"><div><label for="fM">Pay</label><div class="money"><input type="number" id="fM" min="1" max="2000" inputmode="numeric" required value="${esc(F.pay)}"></div></div>
   <div><span class="lbl">When</span><div class="chips">${['Whenever','Today','Tonight','ASAP'].map(w=>`<button type="button" class="chip" data-when="${w}" aria-pressed="${F.when===w}">${w}</button>`).join('')}</div></div></div>
@@ -396,25 +425,63 @@ function vRewards(L){
  <h3 class="hud">Your added rewards</h3><div class="list">${D.shop.length?D.shop.map(s=>`<div class="item" data-k="shop" data-id="${esc(s.id)}"><div class="ico">${icon(s.cat)}</div><div><p class="it hud">${esc(s.title)}</p><p class="meta">Level ${s.lv||1}</p><div class="acts"><button class="btn ghost" data-do="del">Remove</button></div></div><span class="price">${money(s.cost)}</span></div>`).join(''):none('None yet. The built-in shop has '+SHOP.length+' rewards.')}</div>`;
 }
 
-const TYPING=['fT','fN','fQ','fM','rT','rC','cT','cC','pN','pQ'];
-function render(){
+function angusWhere(){
+ const p=D.presence.find(x=>x.id==='angus');
+ if(!p||!p.addr)return `<div class="whereis"><b class="hud">Where's Angus</b><span>No location shared yet. It updates while he has the app open.</span></div>`;
+ return `<div class="whereis"><b class="hud">Where's Angus</b><span>Near ${esc(p.addr)} · ${ago(p.at)}</span></div>`;
+}
+function vList(open,fin,L){
+ const pend=D.orders.filter(o=>o.status==='pending');
+ const qa=role==='angus'?q=>q.status==='new'?`<button class="btn" data-do="accept">Accept quest</button>`:`<button class="btn cashb" data-do="pass">Mission passed</button>`
+  :q=>`<button class="btn red" data-do="waste">Wasted</button><button class="btn ghost" data-do="del">Cancel</button>`;
+ return `<h2 class="hud">Everything</h2><p class="sub">All quests, favours and places in one list.</p>
+ ${role==='blaise'?angusWhere():''}
+ <div class="ledger"><div><b class="price">${money(L.bal)}</b><span>Angus's cash</span></div><div><b>Lvl ${L.lvl}</b><span>${esc(L.rank)}</span></div><div><b>${open.length}</b><span>open quests</span></div></div>
+ <h3 class="hud">Open quests</h3><div class="list">${open.length?open.map(q=>qItem(q,qa(q))).join(''):none('No open quests.')}</div>
+ <h3 class="hud">Favours owed</h3><div class="list">${pend.length?pend.map(o=>oItem(o,role==='blaise'?`<button class="btn cashb" data-do="deliver">Delivered</button><button class="btn ghost" data-do="decline">Decline</button>`:'')).join(''):none('Nothing owed.')}</div>
+ <h3 class="hud">Places</h3><div class="list">${D.places.length?D.places.map(p=>`<div class="item"><div class="ico">${pIcon(p.icon)}</div><div><p class="it hud">${esc(p.name)}</p></div><span></span></div>`).join(''):none('No saved places.')}</div>
+ <h3 class="hud">Finished</h3><div class="list">${fin.length?fin.slice(0,30).map(q=>qItem(q,'')).join(''):none('Nothing finished yet.')}</div>`;
+}
+function vSettings(){
+ return `<h2 class="hud">Settings</h2><p class="sub">These apply to this phone only, apart from restarting progress.</p>
+ <div class="set">
+  <div class="srow"><label for="uiS">UI size</label><div class="slider"><span>A</span><input type="range" id="uiS" min="80" max="130" step="5" value="${UI}"><span class="big">A</span><b id="uiV">${UI}%</b></div></div>
+  <div class="srow"><span class="lbl">Theme</span>
+   <div class="seg" role="group" aria-label="Theme"><button data-theme-pick="light" aria-pressed="${!THEME.follow&&THEME.mode==='light'}" ${THEME.follow?'disabled':''}>☀️ Light</button><button data-theme-pick="dark" aria-pressed="${!THEME.follow&&THEME.mode==='dark'}" ${THEME.follow?'disabled':''}>🌙 Dark</button></div>
+   <label class="tick"><input type="checkbox" id="followDev" ${THEME.follow?'checked':''}> Follow device setting</label></div>
+  ${role==='angus'?`<div class="srow"><span class="lbl">Location sharing</span><label class="tick"><input type="checkbox" id="shareLoc" ${SHARE?'checked':''}> Show Blaise my rough location (street and suburb, never the exact spot)</label><p class="hint">Only updates while the app is open.</p></div>`:''}
+  <div class="srow"><span class="lbl">Invite</span><button class="btn ghost" id="invite2">Send the invite link again</button></div>
+  <div class="srow danger"><span class="lbl">Restart progress</span><p class="hint">Deletes every quest and favour, and resets cash and XP to zero for both of you. Saved places and shop items stay.</p><button class="btn red" data-do="restart">Restart progress</button></div>
+ </div>`;
+}
+const TYPING=['fT','fN','fQ','fM','rT','rC','cT','cC','pN','pQ','sT','sI','sN','sM','uiS'];
+function render(force){
  const L=ledger();$('lvl').textContent=L.lvl;$('rank').textContent=L.rank;$('xpfill').style.width=L.pct+'%';
  if(store&&lastLvl!==null&&L.lvl>lastLvl&&role==='angus')setTimeout(()=>over('pass','Level up','Level '+L.lvl+' · '+L.rank+' · New rewards unlocked'),2600);
  if(store)lastLvl=L.lvl;
  $('cash').textContent=Math.round(L.bal).toLocaleString('en-AU');$('cash').parentElement.style.color=L.bal<0?'var(--red)':'';
  const open=openQ();
  const fin=D.quests.filter(q=>q.status==='done'||q.status==='wasted').sort((a,b)=>(b.doneAt||b.createdAt)-(a.doneAt||a.createdAt));
- if(!open.find(q=>q.id===selId))selId=open[0]?.id||null;
+ if(selId&&!open.find(q=>q.id===selId))selId=null;
  if(!TABS[role].some(t=>t[0]===tab))tab=TABS[role][0][0];
- renderMap();renderCard();renderTabs();
- if(TYPING.includes(document.activeElement?.id))return; // don't wipe a form mid-typing
- $('view').innerHTML={log:()=>vLog(open,fin),shop:()=>vShop(L),orders:vOrders,post:vPost,mine:()=>vMine(open,fin),deliver:vDeliver,rewards:()=>vRewards(L),places:vPlaces}[tab]();
+ document.body.dataset.view=screen;
+ document.querySelectorAll('[data-screen]').forEach(b=>b.setAttribute('aria-current',b.dataset.screen===screen?'page':'false'));
+ const badge=D.quests.filter(q=>q.status==='new').length;$('homeBadge').textContent=role==='angus'&&badge?badge:'';
+ const aw=D.presence.find(x=>x.id==='angus');$('angusLoc').hidden=!(role==='blaise'&&aw&&aw.addr&&screen==='home');if(aw&&aw.addr)$('angusLoc').textContent='Angus · near '+aw.addr+' · '+ago(aw.at);
+ if(screen==='home'||screen==='places')requestAnimationFrame(()=>map.resize());
+ renderMap();renderCard();renderTabs();if(sheetId)renderSheet();
+ if(!force&&TYPING.includes(document.activeElement?.id))return; // don't wipe a form mid-typing
+ const v=screen==='home'?{log:()=>vLog(open,fin),orders:vOrders,post:vPost,slist:vSList,mine:()=>vMine(open,fin),deliver:vDeliver}[tab]
+  :{list:()=>vList(open,fin,L),places:vPlaces,shop:()=>role==='angus'?vShop(L):vRewards(L),settings:vSettings}[screen];
+ $('view').innerHTML=v();
 }
 
 /* ---------- events ---------- */
 function setRole(r){role=r;ls.set('sq-role',r);$('rA').setAttribute('aria-pressed',r==='angus');$('rB').setAttribute('aria-pressed',r==='blaise');tab=null;setSync($('sync').textContent.replace(/Invite \w+$/,''));render()}
 $('rA').onclick=()=>setRole('angus');$('rB').onclick=()=>setRole('blaise');
 function pgrab(){if(!$('pN'))return;P.name=$('pN').value;if($('pQ'))P.q=$('pQ').value}
+function sgrab(){if(!$('sT'))return;S.title=$('sT').value;S.note=$('sN').value;S.pay=$('sM').value}
+function addItem(){sgrab();const v=$('sI').value.trim();if(!v)return;S.items.push(v);render(true);$('sI').focus()}
 function grab(){if(!$('fT'))return;F.title=$('fT').value;F.note=$('fN').value;F.pay=$('fM').value;if($('fQ'))F.q=$('fQ').value}
 async function doFind(){grab();const q=F.q.trim();if(!q)return;toast('Searching…',q);
  try{F.results=await search(q);if(!F.results.length)toast('Nothing found','Try a street name or suburb')}catch(e){toast('Search failed','Check your connection')}render()}
@@ -422,8 +489,13 @@ async function doFind(){grab();const q=F.q.trim();if(!q)return;toast('Searching�
 document.addEventListener('click',async e=>{
  if(e.target.closest('#invite')){const link=inviteLink();
   try{if(navigator.share)await navigator.share({title:'Side Quests',text:'Join my Side Quests game',url:link});else{await navigator.clipboard.writeText(link);toast('Invite link copied','Send it to '+(role==='angus'?'Blaise':'Angus'))}}catch(x){}return}
- const t=e.target.closest('[data-tab]');if(t){grab();pgrab();tab=t.dataset.tab;picking=null;$('pickHint').hidden=true;render();return}
- const sel=e.target.closest('[data-sel]');if(sel){selId=sel.dataset.sel;const q=D.quests.find(x=>x.id===selId);if(q&&hasLL(q))go([q.lat,q.lng],Math.max(map.getZoom(),15));render();window.scrollTo({top:0,behavior:'smooth'});return}
+ const sc=e.target.closest('button[data-screen]');if(sc){grab();pgrab();sgrab();screen=sc.dataset.screen;picking=null;$('pickHint').hidden=true;render();window.scrollTo({top:0});return}
+ if(e.target.closest('#invite2')){$('invite')?.click();return}
+ const tp=e.target.closest('[data-theme-pick]');if(tp){THEME={follow:false,mode:tp.dataset.themePick};ls.set('sq-theme',THEME);applyTheme();render();return}
+ const sh=e.target.closest('[data-sheet]');if(sh){openSheet(sh.dataset.sheet);return}
+ const sd=e.target.closest('[data-sdel]');if(sd){sgrab();S.items.splice(+sd.dataset.sdel,1);render();return}
+ const t=e.target.closest('[data-tab]');if(t){grab();pgrab();sgrab();tab=t.dataset.tab;picking=null;$('pickHint').hidden=true;render();return}
+ const sel=e.target.closest('[data-sel]');if(sel){selId=sel.dataset.sel;screen='home';const q=D.quests.find(x=>x.id===selId);if(q&&hasLL(q))go([q.lat,q.lng],Math.max(map.getZoom(),15));render();window.scrollTo({top:0,behavior:'smooth'});return}
  const lc=e.target.closest('[data-lc]');if(lc){grab();F.lc=lc.dataset.lc;render();return}
  const lb=e.target.closest('[data-lib]');if(lb){grab();const t=lb.dataset.lib;F.pick=t;if(t){const l=LIB.find(x=>x[1]===t);F.cat=l[0];F.title=l[1];F.pay=l[2]}else{F.cat=F.lc;F.title='';F.pay=''}render();$(t?'fN':'fT')?.focus();return}
  const wb=e.target.closest('[data-when]');if(wb){grab();F.when=wb.dataset.when;render();return}
@@ -435,6 +507,9 @@ document.addEventListener('click',async e=>{
  const rc=e.target.closest('[data-rc]');if(rc){R.title=$('rT').value;R.cost=$('rC').value;R.cat=rc.dataset.rc;render();return}
  const rl=e.target.closest('[data-rl]');if(rl){R.title=$('rT').value;R.cost=$('rC').value;R.lv=+rl.dataset.rl;render();return}
  const b=e.target.closest('[data-do]');if(!b)return;const d=b.dataset.do;
+ if(d==='closecard'){selId=null;render();return}
+ if(d==='sadd'){addItem();return}
+ if(d==='restart'){confirmBox('Restart progress?','This deletes every quest and favour and resets cash and XP to zero for both of you. It can\'t be undone.','Restart',restart);return}
  if(d==='spice'){spicy=!spicy;ls.set('sq-spicy',spicy);render();return}
  if(d==='find'){doFind();return}
  if(d==='droppin'){grab();picking='quest';$('pickHint').hidden=false;window.scrollTo({top:0,behavior:'smooth'});return}
@@ -448,18 +523,22 @@ document.addEventListener('click',async e=>{
   put('orders',{id:uid('o'),title:it.title,cat:it.cat,cost:+it.cost,status:'pending',createdAt:Date.now()});over('buy','Favour unlocked',it.title+' · −'+money(it.cost));return}
  const row=b.closest('.item');if(!row)return;const k=row.dataset.k,id=row.dataset.id;const o=D[k].find(x=>x.id===id);if(!o)return;
  if(d==='accept'){patch(k,id,{status:'active'});toast('Quest accepted',o.title)}
- if(d==='pass'){patch(k,id,{status:'done',doneAt:Date.now()});over('pass','Mission passed','+'+money(pay(o))+'  ·  +'+xpOf(o)+' XP')}
+ if(d==='pass'){closeSheet();patch(k,id,{status:'done',doneAt:Date.now()});over('pass','Mission passed','+'+money(pay(o))+'  ·  +'+xpOf(o)+' XP')}
  if(d==='waste'){patch(k,id,{status:'wasted',doneAt:Date.now()});over('dead','Wasted',o.title)}
  if(d==='deliver'){patch(k,id,{status:'delivered',doneAt:Date.now()});toast('Delivered',o.title)}
  if(d==='decline'){if(b.dataset.sure){patch(k,id,{status:'declined'});toast('Declined and refunded',o.title)}else{b.dataset.sure=1;b.textContent='Tap again to decline'}}
  if(d==='del'){if(b.dataset.sure)del(k,id);else{b.dataset.sure=1;b.textContent='Tap again to confirm'}}
 });
-document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='fQ'){e.preventDefault();doFind()}if(e.key==='Enter'&&e.target.id==='pQ'){e.preventDefault();document.querySelector('[data-do=pfind]')?.click()}});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='sI'){e.preventDefault();addItem()}if(e.key==='Enter'&&e.target.id==='fQ'){e.preventDefault();doFind()}if(e.key==='Enter'&&e.target.id==='pQ'){e.preventDefault();document.querySelector('[data-do=pfind]')?.click()}});
 document.addEventListener('submit',e=>{e.preventDefault();const f=e.target;
  if(f.id==='qform'){grab();const title=F.title.trim(),p=Math.round(+F.pay);if(!title||!(p>0))return;
   const q={id:uid('q'),title,note:F.note.trim(),place:F.lat!=null?F.place:'',cat:F.pick?F.cat:F.lc,when:F.when,pay:p,status:'new',createdAt:Date.now()};
   if(F.lat!=null){q.lat=F.lat;q.lng=F.lng}
   put('quests',q);F={...F,pick:null,title:'',note:'',place:'',lat:null,lng:null,q:'',results:[],pay:''};document.activeElement.blur();toast('Quest sent','Angus will see it on his map');render()}
+ if(f.id==='sform'){sgrab();if(!S.items.length)return;const p=Math.round(+(S.pay||slPay()));
+  const q={id:uid('q'),title:S.title.trim()||'Shopping run',note:S.note.trim(),place:F.lat!=null?F.place:'',cat:'shop',when:'Today',pay:p>0?p:slPay(),items:S.items.map(t=>({t,done:false})),status:'new',createdAt:Date.now()};
+  if(F.lat!=null){q.lat=F.lat;q.lng=F.lng}
+  put('quests',q);S={title:'',items:[],note:'',pay:''};F={...F,lat:null,lng:null,place:'',q:'',results:[]};document.activeElement.blur();toast('List sent',q.items.length+' items for Angus');render()}
  if(f.id==='pform'){pgrab();const name=P.name.trim();if(!name)return;if(P.lat==null){toast('Pick a location','Search, tap the map or use where you are');return}
   put('places',{id:uid('p'),name,icon:P.icon,lat:P.lat,lng:P.lng,createdAt:Date.now()});P={name:'',icon:P.icon,lat:null,lng:null,q:'',results:[]};document.activeElement.blur();toast('Place saved',name);render()}
  if(f.id==='rform'){const title=$('rT').value.trim(),c=Math.round(+$('rC').value);if(!title||!(c>0))return;
@@ -468,6 +547,46 @@ document.addEventListener('submit',e=>{e.preventDefault();const f=e.target;
   if(ledger().bal<c){toast('Not enough cash','You have '+money(ledger().bal));return}
   put('orders',{id:uid('o'),title,cat:'other',cost:c,custom:true,status:'pending',createdAt:Date.now()});document.activeElement.blur();over('buy','Request sent',title+' · −'+money(c))}
 });
+
+document.addEventListener('input',e=>{
+ if(e.target.id==='uiS'){UI=+e.target.value;ls.set('sq-ui',UI);applyUI();$('uiV').textContent=UI+'%'}});
+document.addEventListener('change',e=>{
+ if(e.target.id==='followDev'){THEME={follow:e.target.checked,mode:dark?'dark':'light'};ls.set('sq-theme',THEME);applyTheme();render()}
+ if(e.target.id==='shareLoc'){SHARE=e.target.checked;ls.set('sq-share',SHARE);if(!SHARE&&store)del('presence','angus');else{lastShare=null;shareLoc()}}
+ if(e.target.dataset.tick!=null&&sheetId){const q=D.quests.find(x=>x.id===sheetId);if(!q)return;const items=q.items.map((it,i)=>i===+e.target.dataset.tick?{...it,done:e.target.checked}:it);
+  patch('quests',q.id,{items});if(items.every(i=>i.done))toast('List complete','Mark the mission passed when you\'re done')}});
+
+/* shopping list sheet */
+function openSheet(id){sheetId=id;$('sheet').hidden=false;renderSheet()}
+function closeSheet(){sheetId=null;$('sheet').hidden=true}
+function renderSheet(){const q=D.quests.find(x=>x.id===sheetId);if(!q||!q.items||q.status==='done'||q.status==='wasted'){closeSheet();return}
+ const done=q.items.filter(i=>i.done).length,canTick=role==='angus';
+ $('sheetBody').innerHTML=`<div class="sh-head"><div><b class="hud">${esc(q.title)}</b><span>${done} of ${q.items.length} in the trolley</span></div><button class="qx" data-do="closesheet" aria-label="Close">×</button></div>
+ <div class="xpbar big"><i style="width:${Math.round(done/q.items.length*100)}%"></i></div>
+ ${q.note?`<p class="note">${esc(q.note)}</p>`:''}
+ <ul class="check">${q.items.map((it,i)=>`<li><label class="${it.done?'done':''}"><input type="checkbox" data-tick="${i}" ${it.done?'checked':''} ${canTick?'':'disabled'}><span>${esc(it.t)}</span></label></li>`).join('')}</ul>
+ ${canTick&&q.status==='active'&&done===q.items.length?`<div class="item" data-k="quests" data-id="${esc(q.id)}" style="border:0;padding:0;background:none;display:block"><button class="btn cashb" data-do="pass" style="width:100%">Mission passed</button></div>`:''}`;
+}
+$('sheet').addEventListener('click',e=>{if(e.target.id==='sheet'||e.target.closest('[data-do=closesheet]'))closeSheet()});
+
+/* confirm popup */
+function confirmBox(title,text,ok,fn){$('mT').textContent=title;$('mS').textContent=text;$('mOk').textContent=ok;$('modal').hidden=false;$('mOk').onclick=()=>{$('modal').hidden=true;fn()};$('mNo').onclick=()=>{$('modal').hidden=true}}
+async function restart(){
+ const qs=[...D.quests],os=[...D.orders];
+ for(const q of qs)await del('quests',q.id);for(const o of os)await del('orders',o.id);
+ seen=new Set();ls.set('sq-seen',[]);lastLvl=1;sheetShown.clear();selId=null;
+ over('dead','Progress reset','Cash, XP and quests back to zero');render();
+}
+
+/* Angus's rough location for Blaise: street and suburb only, refreshed every 3 min or 150 m */
+async function shareLoc(){
+ if(role!=='angus'||!SHARE||!me||!store||!game)return;
+ if(lastShare&&Date.now()-lastShare.at<180000&&km(me,lastShare.ll)<.15)return;
+ lastShare={at:Date.now(),ll:me};
+ try{const r=await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=17&addressdetails=1&lat=${me[0].toFixed(4)}&lon=${me[1].toFixed(4)}`);if(!r.ok)return;
+  const a=(await r.json()).address||{};const addr=[a.road||a.pedestrian||a.neighbourhood,a.suburb||a.town||a.city_district||a.city].filter(Boolean).join(', ');
+  if(addr)put('presence',{id:'angus',addr,at:Date.now()})}catch(e){}
+}
 
 /* ---------- overlays ---------- */
 let ot;function over(kind,t,s){const o=$('over');o.className='over '+kind;$('oT').textContent=t;$('oS').textContent=s||'';o.hidden=false;clearTimeout(ot);ot=setTimeout(()=>o.hidden=true,2400)}
