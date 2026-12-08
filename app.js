@@ -89,37 +89,87 @@ function applyUI(){document.documentElement.style.setProperty('--ui',UI/100)}
 const navRO=new ResizeObserver(()=>document.documentElement.style.setProperty('--navh',document.querySelector('.bnav').getBoundingClientRect().height+'px'));
 navRO.observe(document.querySelector('.bnav'));
 /* Map place icons, drawn like the mission pins: dark badge, coloured ring and line icon */
+const dOf=k=>(IC[k].match(/d="([^"]+)"/)||[])[1]||'';
 const PI={
  fuel:'M4 17V4h8v13M3 17h10M5.5 7h5M12 8h2l1.5 2v5a1 1 0 0 0 2 0V8l-2-2',
  smoke:'M2 12.5h13v3H2zM12 12.5v3M17 12.5v3M15.5 10c0-2 2-2 2-4M12.5 10c0-2 2-2 2-4',
  wash:'M3 16v-3l2-3h10l2 3v3zM6 13.5h.01M14 13.5h.01M7 2.5c0 1-1 1.5-1 2.5a1 1 0 0 0 2 0c0-1-1-1.5-1-2.5zM13 2.5c0 1-1 1.5-1 2.5a1 1 0 0 0 2 0c0-1-1-1.5-1-2.5z',
  bar:'M4 3h12l-6 7zM10 10v6M6.5 17h7',
+ beer:'M4 6h9v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zM13 8h2a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2h-2M4 6c0-2 1.5-3 3-3 1 0 1.5.5 2 1 .5-.5 1-1 2-1 1.5 0 2 1 2 2',
  cart:'M2 3h2.5l2 9h9l1.5-6H5.5M8 16.5h.01M14 16.5h.01',
  pharm:'M8 3h4v5h5v4h-5v5H8v-5H3V8h5z',
+ hospital:'M3 3h14v14H3zM10 6v8M6 10h8',
+ tooth:'M6 3c-2 0-3 2-3 4 0 3 2 4 2 7 0 2 1 3 2 3s1-3 3-3 2 3 3 3 2-1 2-3c0-3 2-4 2-7 0-2-1-4-3-4-1.5 0-2.5 1-4 1S7.5 3 6 3z',
  bottle:'M8 2h4v4l1.5 2.5V18h-7V8.5L8 6zM6.5 11h7',
  flower:'M10 3.5a2.2 2.2 0 1 1 0 4.4 2.2 2.2 0 1 1 0-4.4M6 6.5a2 2 0 1 1 1.2 3.6M14 6.5a2 2 0 1 0-1.2 3.6M10 8v10M10 14c-1.5-2-4-2-5-1.5M10 15.5c1.5-2 4-2 5-1.5',
  post:'M3 5h14v10H3zM3 5l7 6 7-6',
- gym:'M2 10h16M4 7v6M6.5 5.5v9M16 7v6M13.5 5.5v9'};
+ gym:'M2 10h16M4 7v6M6.5 5.5v9M16 7v6M13.5 5.5v9',
+ bank:'M10 2v16M14 5.5C13 4 11.5 3.5 10 3.5 7.5 3.5 6 5 6 6.7c0 4 8 2.3 8 6.6 0 1.7-1.6 3.2-4 3.2-1.8 0-3.3-.7-4.2-2',
+ parking:'M4 3h12v14H4zM8 14V6h3a2.5 2.5 0 0 1 0 5H8',
+ school:'M1 8l9-4 9 4-9 4zM5 10v4c2 2 8 2 10 0v-4M18 8v5',
+ book:'M3 4h5a2 2 0 0 1 2 2v11a2 2 0 0 0-2-2H3zM17 4h-5a2 2 0 0 0-2 2v11a2 2 0 0 1 2-2h5z',
+ bed:'M2 16V5M2 12h16v4M18 12V10a2 2 0 0 0-2-2H9v4M5.5 10h.01',
+ film:'M3 4h14v12H3zM7 4v12M13 4v12M3 8h4M3 12h4M13 8h4M13 12h4',
+ music:'M8 15V4l9-2v11M8 15a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM17 13a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z',
+ bus:'M4 3h12v11H4zM4 9h12M6 14v2M14 14v2M6.5 11.5h.01M13.5 11.5h.01',
+ train:'M5 2h10v11H5zM5 8h10M7.5 10.5h.01M12.5 10.5h.01M7 13l-2 4M13 13l2 4',
+ tree:'M10 18v-4M5 14h10L10 3z',
+ swim:'M2 15c2-1.5 4-1.5 6 0s4 1.5 6 0 3-1 4-.5M2 11c2-1.5 4-1.5 6 0s4 1.5 6 0 3-1 4-.5M7 8l3-5 3 2',
+ ball:'M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM2 10h16M10 2c3 3 3 13 0 16M10 2c-3 3-3 13 0 16',
+ laundry:'M4 2h12v16H4zM4 6h12M10 15a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM6.5 4h.01',
+ scissors:'M7 7l10 9M7 13l10-9M5 9a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5zM5 16a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z',
+ bread:'M3 9c0-3 3-5 7-5s7 2 7 5v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM7 9v4M10 8v5M13 9v4',
+ icecream:'M6 8a4 4 0 0 1 8 0zM6 8l4 10 4-10',
+ burger:'M3 9a7 5 0 0 1 14 0zM3 12h14M4 15h12l-1 2H5z',
+ museum:'M2 8l8-5 8 5zM4 8v8M8 8v8M12 8v8M16 8v8M2 17h16',
+ worship:'M10 2v4M8 4h4M5 10l5-4 5 4v8H5zM9 18v-4h2v4',
+ police:'M10 2l7 3v5c0 4-3 7-7 8-4-1-7-4-7-8V5z',
+ hammer:'M12 3l5 5-2 2-5-5zM11 6l-8 8 3 3 8-8',
+ phone:'M6 2h8v16H6zM9 15h2',
+ paw:'M10 17c-3 0-5-1.5-5-3.5S7 9 10 9s5 2.5 5 4.5-2 3.5-5 3.5zM5 7.5h.01M8 4.5h.01M12 4.5h.01M15 7.5h.01',
+ info:'M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM10 9v5M10 6h.01',
+ gift:'M3 8h14v4H3zM4 12h12v6H4zM10 8v10M10 8C8 8 6 7 6 5.5S8 3 10 8zM10 8c2 0 4-1 4-2.5S12 3 10 8z',
+ golf:'M6 18V3l9 3-9 3',
+ anchor:'M10 3a2 2 0 1 1 0 4 2 2 0 0 1 0-4M10 7v11M6 10h8M3 12c0 3 3 6 7 6s7-3 7-6',
+ tent:'M2 17L10 4l8 13zM10 17v-5',
+ office:'M3 6h14v11H3zM7 6V4h6v2M3 10h14',
+ tool:'M14 2a4 4 0 0 0-3.8 5.3L3 14.5V17h2.5l7.2-7.2A4 4 0 1 0 14 2z'};
 const POIS={
- 'p-fuel':[PI.fuel,'#ffb347'],'p-wash':[PI.wash,'#5fb2ff'],'p-food':[IC.food,'#ff7aa8'],'p-cafe':[IC.coffee,'#e0a36b'],
- 'p-bar':[PI.bar,'#ffd84d'],'p-clothes':[IC.clean,'#c78bff'],'p-cart':[PI.cart,'#5fd49a'],'p-smoke':[PI.smoke,'#b8bdd8'],
- 'p-pharm':[PI.pharm,'#5fd49a'],'p-bottle':[PI.bottle,'#ffb347'],'p-flower':[PI.flower,'#ff8fd0'],'p-post':[PI.post,'#ff6b5f'],
- 'p-gym':[PI.gym,'#5fb2ff'],'p-shop':[IC.shop,'#7fd6e0'],
- 'p-home':[IC.home,'#ff5fa8'],'p-heart':[IC.care,'#ff5fa8'],'p-star':[IC.other,'#ffc83d'],'p-game':[IC.game,'#c78bff'],'p-car':[IC.car,'#5fb2ff'],'p-work':[IC.errand,'#7fd6e0']};
-const PLACE_ICONS=['p-home','p-heart','p-star','p-work','p-food','p-cafe','p-bar','p-bottle','p-cart','p-shop','p-clothes','p-smoke','p-fuel','p-wash','p-car','p-pharm','p-gym','p-flower','p-post','p-game'];
-const pIcon=k=>{const [d,c]=POIS[k]||POIS['p-star'];return `<svg viewBox="0 0 20 20" fill="none" stroke="${c}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`};
-const POI_IMG=['match',['get','subclass'],
- ['tobacco','e-cigarette'],'p-smoke',['car_wash'],'p-wash',['florist'],'p-flower',['clothes','shoes','boutique','fashion'],'p-clothes',['fitness_centre','fitness_station','gym'],'p-gym',
- ['match',['get','class'],
-  ['fuel'],'p-fuel',['restaurant','fast_food','food_court','ice_cream','bakery'],'p-food',['cafe'],'p-cafe',['bar','beer','pub'],'p-bar',
-  ['clothing_store'],'p-clothes',['grocery'],'p-cart',['alcohol_shop'],'p-bottle',['pharmacy'],'p-pharm',['post'],'p-post',
-  ['shop','shopping','jewelry','gift','cosmetics','hairdresser','mobile_phone','electronics'],'p-shop','none']];
+ 'p-fuel':[PI.fuel,'#ffb347'],'p-wash':[PI.wash,'#5fb2ff'],'p-food':[dOf('food'),'#ff7aa8'],'p-burger':[PI.burger,'#ff7aa8'],'p-cafe':[dOf('coffee'),'#e0a36b'],
+ 'p-bakery':[PI.bread,'#e0a36b'],'p-icecream':[PI.icecream,'#ff9ed8'],'p-bar':[PI.bar,'#ffd84d'],'p-beer':[PI.beer,'#ffd84d'],'p-music':[PI.music,'#c78bff'],
+ 'p-clothes':[dOf('clean'),'#c78bff'],'p-cart':[PI.cart,'#5fd49a'],'p-smoke':[PI.smoke,'#b8bdd8'],'p-pharm':[PI.pharm,'#5fd49a'],'p-hospital':[PI.hospital,'#ff5f5f'],
+ 'p-dentist':[PI.tooth,'#9fe3ff'],'p-bottle':[PI.bottle,'#ffb347'],'p-flower':[PI.flower,'#ff8fd0'],'p-post':[PI.post,'#ff6b5f'],'p-gym':[PI.gym,'#5fb2ff'],
+ 'p-bank':[PI.bank,'#5fd49a'],'p-parking':[PI.parking,'#5fb2ff'],'p-school':[PI.school,'#ffd84d'],'p-book':[PI.book,'#e0a36b'],'p-hotel':[PI.bed,'#7fd6e0'],
+ 'p-film':[PI.film,'#ff8fd0'],'p-bus':[PI.bus,'#5fb2ff'],'p-train':[PI.train,'#5fb2ff'],'p-tree':[PI.tree,'#6fe08a'],'p-swim':[PI.swim,'#5fb2ff'],
+ 'p-ball':[PI.ball,'#6fe08a'],'p-laundry':[PI.laundry,'#9fe3ff'],'p-hair':[PI.scissors,'#ff8fd0'],'p-museum':[PI.museum,'#ffd84d'],'p-worship':[PI.worship,'#d8d8f0'],
+ 'p-police':[PI.police,'#5f8dff'],'p-hammer':[PI.hammer,'#ffb347'],'p-phone':[PI.phone,'#7fd6e0'],'p-pet':[PI.paw,'#e0a36b'],'p-info':[PI.info,'#7fd6e0'],
+ 'p-gift':[PI.gift,'#ff8fd0'],'p-golf':[PI.golf,'#6fe08a'],'p-harbor':[PI.anchor,'#5fb2ff'],'p-camp':[PI.tent,'#6fe08a'],'p-office':[PI.office,'#b8bdd8'],
+ 'p-repair':[PI.tool,'#ffb347'],'p-shop':[dOf('shop'),'#7fd6e0'],
+ 'p-home':[dOf('home'),'#ff5fa8'],'p-heart':[dOf('care'),'#ff5fa8'],'p-star':[dOf('other'),'#ffc83d'],'p-game':[dOf('game'),'#c78bff'],'p-car':[dOf('car'),'#5fb2ff'],'p-work':[PI.office,'#7fd6e0']};
+const PLACE_ICONS=['p-home','p-heart','p-star','p-work','p-food','p-cafe','p-bar','p-bottle','p-cart','p-shop','p-clothes','p-smoke','p-fuel','p-wash','p-car','p-pharm','p-hospital','p-gym','p-flower','p-post','p-game','p-school','p-hotel','p-film','p-pet','p-hair','p-tree','p-swim'];
+const pIcon=k=>{const [d,c]=POIS[k]||POIS['p-star'];return `<svg viewBox="0 0 20 20" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`};
+/* subclass (the exact OSM tag) first, then the broader class */
+const SUB={'tobacco':'p-smoke','e-cigarette':'p-smoke','car_wash':'p-wash','florist':'p-flower','clothes':'p-clothes','shoes':'p-clothes','boutique':'p-clothes','fashion':'p-clothes',
+ 'fitness_centre':'p-gym','fitness_station':'p-gym','sports_centre':'p-gym','gym':'p-gym','fast_food':'p-burger','food_court':'p-food','ice_cream':'p-icecream','bakery':'p-bakery','pastry':'p-bakery',
+ 'pub':'p-beer','biergarten':'p-beer','nightclub':'p-music','dentist':'p-dentist','doctors':'p-hospital','clinic':'p-hospital','hospital':'p-hospital','veterinary':'p-pet','pet':'p-pet',
+ 'hairdresser':'p-hair','beauty':'p-hair','barber':'p-hair','cosmetics':'p-hair','bank':'p-bank','atm':'p-bank','bureau_de_change':'p-bank','parking':'p-parking','parking_entrance':'p-parking',
+ 'cinema':'p-film','theatre':'p-film','books':'p-book','library':'p-book','hardware':'p-hammer','doityourself':'p-hammer','mobile_phone':'p-phone','electronics':'p-phone','computer':'p-phone',
+ 'gift':'p-gift','jewelry':'p-gift','toys':'p-gift','car_repair':'p-repair','car_parts':'p-repair','tyres':'p-repair','bicycle':'p-repair','car':'p-car','car_rental':'p-car',
+ 'laundry':'p-laundry','dry_cleaning':'p-laundry','supermarket':'p-cart','convenience':'p-cart','greengrocer':'p-cart','butcher':'p-cart','deli':'p-cart','alcohol':'p-bottle','wine':'p-bottle',
+ 'police':'p-police','place_of_worship':'p-worship','museum':'p-museum','gallery':'p-museum','swimming_pool':'p-swim','playground':'p-tree','pharmacy':'p-pharm','chemist':'p-pharm'};
+const CLS={fuel:'p-fuel',restaurant:'p-food',fast_food:'p-burger',cafe:'p-cafe',bar:'p-bar',beer:'p-beer',music:'p-music',ice_cream:'p-icecream',bakery:'p-bakery',clothing_store:'p-clothes',
+ grocery:'p-cart',alcohol_shop:'p-bottle',pharmacy:'p-pharm',hospital:'p-hospital',post:'p-post',library:'p-book',college:'p-school',school:'p-school',lodging:'p-hotel',bus:'p-bus',railway:'p-train',
+ park:'p-tree',swimming:'p-swim',stadium:'p-ball',laundry:'p-laundry',art_gallery:'p-museum',attraction:'p-museum',castle:'p-museum',town_hall:'p-museum',atm:'p-bank',bank:'p-bank',
+ car:'p-car',golf:'p-golf',harbor:'p-harbor',campsite:'p-camp',office:'p-office',cinema:'p-film',theatre:'p-film',dentist:'p-dentist',doctors:'p-hospital',police:'p-police',
+ place_of_worship:'p-worship',hairdresser:'p-hair',parking:'p-parking',veterinary:'p-pet',shop:'p-shop'};
+const POI_IMG=['let','sub',['match',['get','subclass'],...Object.entries(SUB).flatMap(([k,v])=>[k,v]),''],
+ ['case',['!=',['var','sub'],''],['var','sub'],['match',['get','class'],...Object.entries(CLS).flatMap(([k,v])=>[k,v]),'none']]];
 function drawPoi(id){
  const [d,col]=POIS[id],S=64,cv=document.createElement('canvas');cv.width=cv.height=S;const x=cv.getContext('2d');
  x.fillStyle='rgba(0,0,0,.35)';x.beginPath();x.arc(32,34,27,0,7);x.fill();
  x.fillStyle='#14162a';x.beginPath();x.arc(32,32,26,0,7);x.fill();
  x.strokeStyle=col;x.lineWidth=3.5;x.beginPath();x.arc(32,32,24,0,7);x.stroke();
- x.save();x.translate(16,16);x.scale(1.6,1.6);x.strokeStyle=col;x.lineWidth=1.9;x.lineCap='round';x.lineJoin='round';x.stroke(new Path2D(d));x.restore();
+ x.save();x.translate(14,14);x.scale(1.8,1.8);x.strokeStyle=col;x.lineWidth=2.1;x.lineCap='round';x.lineJoin='round';x.stroke(new Path2D(d));x.restore();
  return x.getImageData(0,0,S,S);
 }
 /* Map styles. Default is our take on the GTA 6 pause map (lavender blocks, white roads with outlines,
@@ -549,6 +599,15 @@ function vList(open,fin,L){
  <h3 class="hud">Places</h3><div class="list">${D.places.length?D.places.map(p=>`<div class="item"><div class="ico">${pIcon(p.icon)}</div><div><p class="it hud">${esc(p.name)}</p></div><span></span></div>`).join(''):none('No saved places.')}</div>
  <h3 class="hud">Finished</h3><div class="list">${fin.length?fin.slice(0,30).map(q=>qItem(q,'')).join(''):none('Nothing finished yet.')}</div>`;
 }
+function helpHTML(){const A=esc(NA()),B=esc(NB());const H=(t,b)=>`<details><summary>${t}</summary><div>${b}</div></details>`;
+ return H('Getting set up',`<ol><li>Open the app in <b>Safari</b> (iPhone) or <b>Chrome</b> (Android).</li><li>Tap <b>Start a new game</b> and type both names.</li><li>Add it to your home screen: Share → <b>Add to Home Screen</b> on iPhone, or ⋮ → <b>Install app</b> on Android. Use the home-screen icon from then on, because it keeps its own saved data.</li><li>Tap <b>Invite</b> at the top and send the link to the other person. Opening it puts them in the same game.</li><li>At the top, each of you taps your own name so the app knows whose phone it is.</li><li>Tap the ◎ button on the map and allow location.</li></ol>`)
+ +H(`For ${B}: setting quests`,`<ul><li><b>Home → Post a quest</b>: pick one from the list or write your own, add a note, set the pay and choose where.</li><li>For the location, search, tap <b>Tap on map</b>, use <b>Where I am</b>, or pick a saved place. The building there turns purple.</li><li><b>Shopping list</b>: type each item and pick the shop. ${A} gets a checklist that pops up when they reach the shop.</li><li><b>Her quests</b>: mark a quest <b>Wasted</b> if it wasn't done properly (${A} is fined a quarter of the pay), or cancel it.</li><li><b>Favours to deliver</b>: tick off rewards ${A} has bought, or decline one to refund them.</li><li><b>Shop</b> (bottom bar): add your own rewards and choose the level they unlock at.</li></ul>`)
+ +H(`For ${A}: doing quests`,`<ul><li>New quests drop onto the map as pins. Tap a pin to see the details, and tap the map to close it.</li><li><b>Accept quest</b>, do it, then <b>Mission passed</b> to get paid cash and XP.</li><li><b>Set waypoint</b> draws a route and gives turn-by-turn directions. Switch between Walk and Drive, or tap End.</li><li>Each quest has a 50 m purple mission area. Inside it the app turns purple. Near the edge you get a <b>Leaving mission area</b> warning.</li><li>Spend cash in the <b>Shop</b> (bottom bar). Higher levels unlock more rewards, including the Spicy ones, which stay hidden until you tap Show.</li><li><b>My favours</b> shows what you've bought and whether it's been delivered.</li></ul>`)
+ +H('The map',`<ul><li><b>Purple building</b>: a quest is there. <b>Yellow building</b>: a saved place. Coloured icons show shops, food, fuel and more.</li><li><b>2D / 3D</b> button: flat or tilted view. Drag up or down with two fingers to change the tilt.</li><li>Twist with two fingers to rotate. The compass button turns the map back to north.</li><li>◎ shows where you are and makes the map follow you during directions.</li><li><b>Places</b> (bottom bar): pin your own spots with an icon. You both see them.</li></ul>`)
+ +H('Cash, XP and levels',`<ul><li>Each passed quest pays its cash and gives XP equal to the pay plus 5.</li><li>There are 10 levels, from Errand Boy to Main Character. A busy week is about one level.</li><li>A wasted quest costs a quarter of its pay. XP is never taken away.</li></ul>`)
+ +H('Settings',`<ul><li><b>UI size</b>: makes text and buttons bigger or smaller.</li><li><b>Theme</b>: light or dark, or follow the phone.</li><li><b>Map style</b>: Default (GTA 6 style), San Andreas or GTA 5.</li><li><b>3D buildings</b>: solid or see-through.</li><li><b>Location sharing</b> (${A} only): shows ${B} your street and suburb, never your exact spot.</li><li><b>Restart progress</b>: clears quests, favours, cash and XP for both of you. You can keep or change the names.</li></ul>`)
+ +H('Troubleshooting',`<ul><li><b>Map or location not working</b>: check location is allowed for Safari or the app in your phone's Settings.</li><li><b>Changes not showing on the other phone</b>: check the top says <b>Synced with both phones</b>, then close and reopen the app.</li><li><b>Lost your game after adding to home screen</b>: open the invite link again from inside the home-screen app.</li><li>The app only tracks location, directions and mission areas while it's open. Phones don't allow web apps to do this in the background.</li></ul>`);
+}
 function vSettings(){
  return `<h2 class="hud">Settings</h2><p class="sub">These apply to this phone only, apart from restarting progress.</p>
  <div class="set">
@@ -564,6 +623,7 @@ function vSettings(){
    <div class="seg" role="group" aria-label="Buildings"><button data-see="0" aria-pressed="${!SEE}">Solid</button><button data-see="1" aria-pressed="${SEE}">See-through</button></div>
    <p class="hint">See-through lets you spot streets and pins behind tall buildings.</p></div>
   <div class="srow"><span class="lbl">Invite</span><button class="btn ghost" id="invite2">Send the invite link again</button></div>
+  <div class="srow help"><span class="lbl">Help</span>${helpHTML()}</div>
   <div class="srow danger"><span class="lbl">Restart progress</span><p class="hint">Deletes every quest and favour, and resets cash and XP to zero for both of you. Saved places and shop items stay.</p><button class="btn red" data-do="restart">Restart progress</button></div>
  </div>`;
 }
