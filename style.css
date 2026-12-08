@@ -258,3 +258,15 @@ body.navving .empty-map{display:none}
 .help summary::after{content:'+';margin-inline-start:auto;font-size:22px;color:var(--pink)}
 .help details[open] summary::after{content:'−'}
 .help ol,.help ul{margin:0 0 12px;padding-inline-start:20px;display:grid;gap:6px;font-size:15px}
+
+/* tapped map icon */
+.poi-big{width:46px;height:46px;border-radius:50%;background:#14162a;border:3.5px solid var(--c);display:grid;place-items:center;box-shadow:0 0 0 6px color-mix(in srgb,var(--c) 35%,transparent),0 6px 14px #0007;animation:poipop .25s ease-out;pointer-events:none}
+.poi-big svg{width:26px;height:26px}
+@keyframes poipop{from{transform:scale(.6)}}
+.pcard[hidden]{display:none}
+.pcard{border-top-color:var(--c,#7fd6e0)}
+.pbadge{flex:none;width:40px;height:40px;border-radius:50%;background:#14162a;border:3px solid var(--c);display:grid;place-items:center}.pbadge svg{width:22px;height:22px}
+.ptype{color:#b8bdd8;font-size:14px}
+.psrc{color:#8e94b3;font-size:12px}
+.phours{margin:6px 0 0;font-size:14px;color:#dfe2f2}
+.pcard .qn{margin-top:8px}

@@ -42,6 +42,7 @@
   <div id="areaTag" class="areatag hud" hidden></div>
   <div id="angusLoc" class="angusloc" hidden></div>
   <div id="qcard"></div>
+  <div id="pcard" class="qcard pcard" hidden></div>
 </section>
 
 <nav class="tabs" aria-label="Sections"><div class="wrap" role="tablist" id="tabs"></div></nav>
@@ -57,8 +58,8 @@
 <div class="sheet" id="sheet" hidden><div class="sheet-in" id="sheetBody" role="dialog" aria-label="Shopping list"></div></div>
 <div class="modal" id="modal" hidden><div class="modal-in" role="alertdialog" aria-labelledby="mT"><h3 class="hud" id="mT"></h3><p id="mS"></p><div id="mX"></div><div class="acts"><button class="btn ghost" id="mNo">Cancel</button><button class="btn red" id="mOk">Confirm</button></div></div></div>
 <div class="modal" id="names" hidden><form class="modal-in names-in" id="nForm" autocomplete="off"><h3 class="hud">Who's playing?</h3><p>Pick the names the app uses for each of you. You can change them by restarting progress.</p>
-  <label for="nA">Who does the quests?</label><input type="text" id="nA" maxlength="24" required placeholder="e.g. Angus">
-  <label for="nB">Who sets the quests?</label><input type="text" id="nB" maxlength="24" required placeholder="e.g. Blaise">
+  <label for="nA">Who does the quests?</label><input type="text" id="nA" maxlength="24" required placeholder="e.g. John">
+  <label for="nB">Who sets the quests?</label><input type="text" id="nB" maxlength="24" required placeholder="e.g. Jane">
   <div class="acts"><button class="btn" type="submit">Start playing</button></div></form></div>
 <div class="over" id="over" hidden role="status"><div><h3 class="hud" id="oT"></h3><p id="oS"></p></div></div>
 <div id="toastBox" aria-live="polite"></div>

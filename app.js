@@ -253,12 +253,66 @@ map.on('style.load',()=>{
  map.addLayer({id:'mbld',type:'fill-extrusion',source:'mbld',paint:{'fill-extrusion-color':'#c46bff','fill-extrusion-height':['+',['get','h'],.8],'fill-extrusion-base':['get','b'],'fill-extrusion-opacity':1,'fill-extrusion-vertical-gradient':true}},'poi');
  mapReady=true;renderMap();purpleMap(!!inArea);
 });
+/* ---------- tap a map icon: enlarge it and show what the place is ---------- */
+const TYPES={'p-fuel':['Petrol station','A service station for fuel, and usually snacks, drinks and car basics.'],'p-wash':['Car wash','Somewhere to get the car cleaned, inside and out.'],
+ 'p-food':['Restaurant','A sit-down restaurant serving meals.'],'p-burger':['Fast food','Quick takeaway food, good for a fast feed.'],'p-cafe':['Café','A café for coffee, tea and light meals.'],
+ 'p-bakery':['Bakery','Fresh bread, pastries and baked treats.'],'p-icecream':['Ice cream','Ice cream, gelato and frozen desserts.'],'p-bar':['Bar','A bar for drinks and a night out.'],
+ 'p-beer':['Pub','A pub with drinks and often a counter meal.'],'p-music':['Nightclub','A late-night venue for music and dancing.'],'p-clothes':['Clothes shop','Clothing, shoes and accessories.'],
+ 'p-cart':['Supermarket','Groceries and everyday essentials.'],'p-smoke':['Tobacco and vape shop','Tobacco, vapes and smoking accessories.'],'p-pharm':['Pharmacy','Medicines, prescriptions and health products.'],
+ 'p-hospital':['Medical centre','A hospital, clinic or GP for medical care.'],'p-dentist':['Dentist','Dental check-ups and treatment.'],'p-bottle':['Bottle shop','Beer, wine and spirits to take away.'],
+ 'p-flower':['Florist','Fresh flowers and bouquets. A safe bet for brownie points.'],'p-post':['Post office','Post, parcels and pick-ups.'],'p-gym':['Gym','A gym or fitness centre.'],
+ 'p-bank':['Bank or ATM','Banking and cash withdrawals.'],'p-parking':['Parking','Somewhere to park the car.'],'p-school':['School','A school, college or university.'],'p-book':['Books','A library or bookshop.'],
+ 'p-hotel':['Hotel','Accommodation for a night away.'],'p-film':['Cinema or theatre','Movies, shows and live performances.'],'p-bus':['Bus stop','A stop for local buses.'],'p-train':['Train station','A train or tram station.'],
+ 'p-tree':['Park','Green space for a walk, a picnic or some fresh air.'],'p-swim':['Pool','Swimming pool or aquatic centre.'],'p-ball':['Sports ground','A stadium or sports ground.'],
+ 'p-laundry':['Laundromat or dry cleaner','Washing, drying and dry cleaning.'],'p-hair':['Hair and beauty','Haircuts, styling and beauty treatments.'],'p-museum':['Attraction','A museum, gallery or local landmark.'],
+ 'p-worship':['Place of worship','A church, mosque, temple or other place of worship.'],'p-police':['Police station','Local police.'],'p-hammer':['Hardware store','Tools, paint and DIY supplies.'],
+ 'p-phone':['Electronics','Phones, computers and gadgets.'],'p-pet':['Pets and vet','Pet supplies or veterinary care.'],'p-info':['Information','Tourist or visitor information.'],'p-gift':['Gift shop','Gifts, jewellery and toys.'],
+ 'p-golf':['Golf','A golf course or driving range.'],'p-harbor':['Harbour','A harbour or marina.'],'p-camp':['Campsite','A place to camp.'],'p-office':['Office','An office or business.'],
+ 'p-repair':['Car repairs','Mechanics, tyres and car parts.'],'p-car':['Car dealer or rental','Cars to buy or hire.'],'p-shop':['Shop','A local shop.']};
+const imgFor=p=>SUB[p.subclass]||CLS[p.class]||'p-shop';
+const DAYS={Mo:'Mon',Tu:'Tue',We:'Wed',Th:'Thu',Fr:'Fri',Sa:'Sat',Su:'Sun',PH:'public holidays'};
+const prettyHours=h=>h.replace(/\b(Mo|Tu|We|Th|Fr|Sa|Su|PH)\b/g,m=>DAYS[m]).replace(/;\s*/g,' · ').replace(/,/g,', ');
+let poiSel=null,poiMarker=null,poiInfo=null;
+function closePoi(){poiSel=null;poiInfo=null;poiMarker?.remove();poiMarker=null;$('pcard').hidden=true}
+async function openPoi(f){
+ const p=f.properties,[lng,lat]=f.geometry.coordinates,key=imgFor(p),[label,generic]=TYPES[key]||TYPES['p-shop'];
+ closePoi();const mine=poiSel={lat,lng,name:p.name||label,key};
+ const [d,col]=POIS[key];const el=document.createElement('div');el.className='poi-big';el.style.setProperty('--c',col);el.innerHTML=`<svg viewBox="0 0 20 20" fill="none" stroke="${col}" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
+ poiMarker=new ML.Marker({element:el,anchor:'center'}).setLngLat([lng,lat]).addTo(map);
+ poiInfo={label,desc:generic,addr:'',hours:'',web:'',src:''};renderPoi();
+ if(!p.name)return;
+ try{ // OpenStreetMap details for this exact spot, and the Wikipedia summary when the place has one
+  const dl=.0015,u=`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&extratags=1&addressdetails=1&bounded=1&q=${encodeURIComponent(p.name)}&viewbox=${lng-dl},${lat+dl},${lng+dl},${lat-dl}`;
+  const j=(await (await fetch(u)).json())[0];if(poiSel!==mine||!j)return;
+  const x=j.extratags||{},a=j.address||{};
+  poiInfo.addr=[[a.house_number,a.road].filter(Boolean).join(' '),a.suburb||a.town||a.city].filter(Boolean).join(', ');
+  poiInfo.hours=x.opening_hours?prettyHours(x.opening_hours):'';poiInfo.web=/^https?:\/\//.test(x.website||x['contact:website']||'')?(x.website||x['contact:website']):'';
+  const cuisine=x.cuisine?x.cuisine.split(';').map(c=>c.replace(/_/g,' ')).join(', '):'';
+  if(x.description){poiInfo.desc=x.description;poiInfo.src='OpenStreetMap'}
+  else if(cuisine)poiInfo.desc=generic.replace(/\.$/,'')+'. Serves '+cuisine+'.';
+  if(x.brand&&!x.description)poiInfo.desc+=' Part of the '+x.brand+' chain.';
+  renderPoi();
+  const wp=x.wikipedia||'';const m=wp.match(/^([a-z-]+):(.+)$/);
+  if(m){const w=await (await fetch(`https://${m[1]}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(m[2].replace(/ /g,'_'))}`)).json();
+   if(poiSel===mine&&w.extract){poiInfo.desc=w.extract.split(/(?<=\.)\s/).slice(0,2).join(' ');poiInfo.src='Wikipedia';renderPoi()}}
+ }catch(e){}
+}
+function renderPoi(){const c=$('pcard');if(!poiSel){c.hidden=true;return}c.hidden=false;const i=poiInfo,[d,col]=POIS[poiSel.key];c.style.setProperty('--c',col);
+ c.innerHTML=`<button class="qx" data-do="closepoi" aria-label="Close">×</button>
+ <div class="qhead"><span class="pbadge" style="--c:${col}"><svg viewBox="0 0 20 20" fill="none" stroke="${col}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg></span><div><p class="qt hud">${esc(poiSel.name)}</p><span class="ptype">${esc(i.label)}</span></div></div>
+ <p class="qn">${esc(i.desc)}${i.src?` <span class="psrc">· ${esc(i.src)}</span>`:''}</p>
+ ${i.hours?`<p class="phours">🕒 ${esc(i.hours)}</p>`:''}
+ <div class="qp">${me?`<span class="dist">${fmtDist(km(me,[poiSel.lat,poiSel.lng]))}</span>`:''}${i.addr?`<span>${esc(i.addr)}</span>`:''}<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(poiSel.name)}%20${poiSel.lat},${poiSel.lng}" target="_blank" rel="noopener">Google Maps</a>${i.web?`<a href="${esc(i.web)}" target="_blank" rel="noopener">Website</a>`:''}</div>
+ ${role==='blaise'?`<button class="btn wpbtn" data-do="poiquest">Make a quest here</button>`:''}`}
+
 /* older places get their building filled in the first time it is on screen */
 const tried=new Set();
 map.on('moveend',()=>{if(!mapReady||map.getZoom()<14.5)return;const b=map.getBounds();
  for(const p of D.places){if(p.bld||tried.has(p.id)||!hasLL(p)||!b.contains([p.lng,p.lat]))continue;tried.add(p.id);pickBuilding(p.lat,p.lng).then(x=>{if(x)patch('places',p.id,{bld:x});else tried.delete(p.id)})}});
 map.on('click',async e=>{
- if(!picking){if(selId){selId=null;render()}return}
+ if(!picking){const hit=map.queryRenderedFeatures([[e.point.x-8,e.point.y-8],[e.point.x+8,e.point.y+8]],{layers:['poi']})[0];
+  if(hit){selId=null;render();openPoi(hit);return}
+  closePoi();if(selId){selId=null;render()}return}
  const who=picking;picking=null;$('pickHint').hidden=true;
  const lat=+e.lngLat.lat.toFixed(6),lng=+e.lngLat.lng.toFixed(6);
  const T=who==='place'?P:F;
@@ -323,6 +377,7 @@ function renderNav(){const el=$('navbar');const q=navQuest();document.body.class
  <span class="seg nv-mode"><button data-navmode="foot" aria-pressed="${NAV.mode==='foot'}">Walk</button><button data-navmode="car" aria-pressed="${NAV.mode==='car'}">Drive</button></span>
  <button class="btn red nv-end" data-do="endnav">End</button></div>`}
 map.on('dragstart',()=>{NAV.follow=false});
+map.on('mouseenter','poi',()=>{map.getCanvas().style.cursor='pointer'});map.on('mouseleave','poi',()=>{map.getCanvas().style.cursor=''});
 setInterval(()=>{if(NAV.qid)navTick()},15000);
 
 /* ---------- mission areas: 50 m circles; Angus's phone tracks when he's inside ---------- */
@@ -419,6 +474,7 @@ async function connect(){
 function onData(){
  N=D.meta.find(x=>x.id==='names')||null;
  $('rA').textContent="I'm "+NA();$('rB').textContent="I'm "+NB();
+ if($('invite'))$('invite').textContent='Invite '+(role==='angus'?NB():NA());
  if(metaLoaded&&!N&&game)askNames();else if(N)$('names').hidden=true;
  const now={};D.quests.forEach(q=>now['q'+q.id]=q.status);D.orders.forEach(o=>now['o'+o.id]=o.status);
  if(prev){
@@ -467,7 +523,7 @@ function renderMap(){
   el.addEventListener('click',e=>{e.stopPropagation();toast('Saved place',p.name)});const m=new ML.Marker({element:el,anchor:'center'}).setLngLat([p.lng,p.lat]).addTo(map);pins.push(m)}
  if(screen==='places'&&P.lat!=null){const el=document.createElement('div');el.className='cpin draft';el.innerHTML=`<span class="cb" style="--c:${POIS[P.icon][1]}">${pIcon(P.icon)}</span><span class="cn">${esc(P.name||'New place')}</span>`;el.style.zIndex=6;pins.push(new ML.Marker({element:el,anchor:'center'}).setLngLat([P.lng,P.lat]).addTo(map))}
  for(const q of open){if(!hasLL(q))continue;
-  addPin(q.lat,q.lng,pinEl(q,(q.id===selId?'sel ':'')+(q.status==='active'?'act':''),()=>{selId=q.id;render()}),q.id===selId?3:1);
+  addPin(q.lat,q.lng,pinEl(q,(q.id===selId?'sel ':'')+(q.status==='active'?'act':''),()=>{selId=q.id;closePoi();render()}),q.id===selId?3:1);
  }
  if(role==='blaise'&&screen==='home'&&(tab==='post'||tab==='slist')&&F.lat!=null)addPin(F.lat,F.lng,pinEl({cat:F.pick?F.cat:F.lc},'draft'),4);
  if(!fitted&&open.some(hasLL)){fitted=true;const pts=open.filter(hasLL).map(q=>[q.lng,q.lat]);if(me)pts.push([me[1],me[0]]);
@@ -686,6 +742,8 @@ document.addEventListener('click',async e=>{
  const rl=e.target.closest('[data-rl]');if(rl){R.title=$('rT').value;R.cost=$('rC').value;R.lv=+rl.dataset.rl;render();return}
  const b=e.target.closest('[data-do]');if(!b)return;const d=b.dataset.do;
  if(d==='closecard'){selId=null;render();return}
+ if(d==='closepoi'){closePoi();return}
+ if(d==='poiquest'&&poiSel){const p=poiSel;closePoi();screen='home';tab='post';render();go([p.lat,p.lng],16);setQuestSpot(+p.lat.toFixed(6),+p.lng.toFixed(6),p.name);window.scrollTo({top:document.getElementById('view').offsetTop-60,behavior:'smooth'});return}
  if(d==='endnav'){endNav('Navigation ended');return}
  if(d==='sadd'){addItem();return}
  if(d==='restart'){confirmBox('Restart progress?','This deletes every quest and favour and resets cash and XP to zero for both of you. It can\'t be undone.','Restart',()=>restart($('keepNames').checked),`<label class="tick"><input type="checkbox" id="keepNames" checked> Keep the names ${esc(NA())} and ${esc(NB())}</label>`);return}
