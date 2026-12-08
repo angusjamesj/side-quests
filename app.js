@@ -62,6 +62,7 @@ const inviteLink=()=>location.origin+location.pathname+'?g='+encodeURIComponent(
 /* ---------- state ---------- */
 let role=ls.get('sq-role','angus'),tab=null,screen='home',spicy=ls.get('sq-spicy',false);
 let S={title:'',items:[],note:'',pay:''},sheetId=null,sheetShown=new Set();
+let SEE=ls.get('sq-see',false);
 let THEME=ls.get('sq-theme',{follow:true,mode:'light'}),UI=ls.get('sq-ui',100),SHARE=ls.get('sq-share',true),lastShare=null;
 let D={quests:[],orders:[],shop:[],places:[],presence:[]},store=null,selId=null,prev=null,me=null,picking=null,fitted=false,mapReady=false,inArea=null,warned=false;
 let P={name:'',icon:'p-home',lat:null,lng:null,q:'',results:[]};
@@ -135,7 +136,7 @@ function gtaStyle(night){
    {id:'pitch',type:'fill','source':'omt','source-layer':'landuse',filter:cls(['pitch','stadium','cemetery','playground']),paint:{'fill-color':c.park,'fill-opacity':.7}},
    {id:'water',type:'fill','source':'omt','source-layer':'water',paint:{'fill-color':c.water}},
    {id:'waterway',type:'line','source':'omt','source-layer':'waterway',paint:{'line-color':c.water,'line-width':w(1,3,8)}},
-   {id:'bld',type:'fill-extrusion','source':'omt','source-layer':'building',minzoom:14,paint:{'fill-extrusion-color':c.bld,'fill-extrusion-height':['interpolate',['linear'],['zoom'],14,0,15,['coalesce',['get','render_height'],6]],'fill-extrusion-base':['coalesce',['get','render_min_height'],0],'fill-extrusion-opacity':.92,'fill-extrusion-vertical-gradient':true}},
+   {id:'bld',type:'fill-extrusion','source':'omt','source-layer':'building',minzoom:14,paint:{'fill-extrusion-color':c.bld,'fill-extrusion-height':['interpolate',['linear'],['zoom'],14,0,15,['coalesce',['get','render_height'],6]],'fill-extrusion-base':['coalesce',['get','render_min_height'],0],'fill-extrusion-opacity':SEE?.45:1,'fill-extrusion-vertical-gradient':true}},
    {id:'rail',type:'line','source':'omt','source-layer':'transportation',filter:cls(['rail','transit']),paint:{'line-color':c.rail,'line-width':w(.5,1.5,3),'line-dasharray':[3,2]}},
    {id:'minor',type:'line','source':'omt','source-layer':'transportation',filter:cls(['minor','service','tertiary']),layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':c.minor,'line-width':w(.4,4,14)}},
    {id:'major',type:'line','source':'omt','source-layer':'transportation',filter:cls(['primary','secondary','trunk']),layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':c.major,'line-width':w(1.2,7,22)}},
@@ -205,12 +206,18 @@ let hb=null;
 function clearHB(){hb=null;$('bcard').hidden=true;if(mapReady)map.getSource('hbld')?.setData({type:'FeatureCollection',features:[]})}
 async function tapBuilding(pt,ll){
  if(!mapReady)return;
- // the exact tapped spot only; in 3D the hit closest to the camera comes first
- let f=map.queryRenderedFeatures(pt,{layers:['bld']})[0];
- let ring=f&&(f.geometry.type==='Polygon'?f.geometry.coordinates[0]:f.geometry.type==='MultiPolygon'?f.geometry.coordinates[0][0]:null);
- if(!ring){ // flat view or a tap on the footprint: find the footprint under the finger
-  for(const g of map.querySourceFeatures('omt',{sourceLayer:'building'})){const polys=g.geometry.type==='Polygon'?[g.geometry.coordinates]:g.geometry.type==='MultiPolygon'?g.geometry.coordinates:[];
-   const p=polys.find(p=>inRing(ll.lng,ll.lat,p[0]));if(p){f=g;ring=p[0];break}}
+ // Only buildings actually drawn under the finger. When several overlap in 3D, the one nearest the
+ // viewer (lowest on screen) wins, so a building hidden behind another can never be picked.
+ const ringOf=g=>g.type==='Polygon'?g.coordinates[0]:g.type==='MultiPolygon'?g.coordinates[0][0]:null;
+ const screenY=r=>{let y=-1e9;for(const [x,yy] of r){const p=map.project([x,yy]);if(p.y>y)y=p.y}return y};
+ let f=null,ring=null;
+ const hits=map.queryRenderedFeatures(pt,{layers:['bld']}).map(h=>({h,r:ringOf(h.geometry)})).filter(o=>o.r);
+ if(hits.length){
+  const flatHit=hits.find(o=>inRing(ll.lng,ll.lat,o.r));            // finger is on its footprint (roof seen from above)
+  const pick=map.getPitch()<10&&flatHit?flatHit:hits.sort((a,b)=>screenY(b.r)-screenY(a.r))[0];
+  f=pick.h;ring=pick.r;
+ }else if(map.getPitch()<10){                                         // flat map: the footprint under the finger
+  for(const g of map.querySourceFeatures('omt',{sourceLayer:'building'})){const r=ringOf(g.geometry);if(r&&inRing(ll.lng,ll.lat,r)){f=g;ring=r;break}}
  }
  if(!ring){clearHB();return}
  const json=JSON.stringify({r:ring.map(([x,y])=>[+x.toFixed(6),+y.toFixed(6)]),h:+(f.properties.render_height||6),b:+(f.properties.render_min_height||0)});
@@ -515,6 +522,9 @@ function vSettings(){
    <div class="seg" role="group" aria-label="Theme"><button data-theme-pick="light" aria-pressed="${!THEME.follow&&THEME.mode==='light'}" ${THEME.follow?'disabled':''}>☀️ Light</button><button data-theme-pick="dark" aria-pressed="${!THEME.follow&&THEME.mode==='dark'}" ${THEME.follow?'disabled':''}>🌙 Dark</button></div>
    <label class="tick"><input type="checkbox" id="followDev" ${THEME.follow?'checked':''}> Follow device setting</label></div>
   ${role==='angus'?`<div class="srow"><span class="lbl">Location sharing</span><label class="tick"><input type="checkbox" id="shareLoc" ${SHARE?'checked':''}> Show Blaise my rough location (street and suburb, never the exact spot)</label><p class="hint">Only updates while the app is open.</p></div>`:''}
+  <div class="srow"><span class="lbl">3D buildings</span>
+   <div class="seg" role="group" aria-label="Buildings"><button data-see="0" aria-pressed="${!SEE}">Solid</button><button data-see="1" aria-pressed="${SEE}">See-through</button></div>
+   <p class="hint">See-through lets you spot streets and pins behind tall buildings.</p></div>
   <div class="srow"><span class="lbl">Invite</span><button class="btn ghost" id="invite2">Send the invite link again</button></div>
   <div class="srow danger"><span class="lbl">Restart progress</span><p class="hint">Deletes every quest and favour, and resets cash and XP to zero for both of you. Saved places and shop items stay.</p><button class="btn red" data-do="restart">Restart progress</button></div>
  </div>`;
@@ -556,6 +566,7 @@ document.addEventListener('click',async e=>{
   try{if(navigator.share)await navigator.share({title:'Side Quests',text:'Join my Side Quests game',url:link});else{await navigator.clipboard.writeText(link);toast('Invite link copied','Send it to '+(role==='angus'?'Blaise':'Angus'))}}catch(x){}return}
  const sc=e.target.closest('button[data-screen]');if(sc){grab();pgrab();sgrab();screen=sc.dataset.screen;picking=null;$('pickHint').hidden=true;render();window.scrollTo({top:0});return}
  if(e.target.closest('#invite2')){$('invite')?.click();return}
+ const se=e.target.closest('[data-see]');if(se){SEE=se.dataset.see==='1';ls.set('sq-see',SEE);if(mapReady)map.setPaintProperty('bld','fill-extrusion-opacity',SEE?.45:1);render();return}
  const tp=e.target.closest('[data-theme-pick]');if(tp){THEME={follow:false,mode:tp.dataset.themePick};ls.set('sq-theme',THEME);applyTheme();render();return}
  const sh=e.target.closest('[data-sheet]');if(sh){openSheet(sh.dataset.sheet);return}
  const sd=e.target.closest('[data-sdel]');if(sd){sgrab();S.items.splice(+sd.dataset.sdel,1);render();return}
