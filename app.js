@@ -43,8 +43,8 @@ const SHOP=[
  ['care','Head scratches during a movie',15,1],['care','You pick the movie',10,1],['care','You pick dinner, no veto',20,1],['care','Breakfast in bed, made for you',25,2],['care','Lazy sleep-in, they do the morning',30,2],['care','Your favourite dinner, cooked for you',40,3],['care','Back massage (30 min)',60,4],
  ['game','Skip one chore',15,1],['game','Guilt-free gaming night',40,2],['game','Win one argument',50,3],['game','Night out with friends pass',60,3],['game','Full day off from quests',100,5],
  ['date','Lunch on them',30,2],['date','Dinner out, their shout',80,4],['date','A surprise date they plan',90,5],['date','Weekend away, they plan it',300,8],
- ['flame','Bubble bath for two',40,2],['flame','A handwritten love letter',50,3],['flame','Full-body massage (1 hour)',90,4],['flame','Breakfast and cuddles in bed',120,5],['flame','Outfit of your choice for date night',120,6],
- ['flame','You plan the whole evening',150,7],['flame','Themed dress-up date',150,8],['flame','Try a brand-new date idea together',200,9],['flame','Wildcard date request (they can veto)',250,10]];
+ ['flame','Bubble bath for two',40,2,3],['flame','A handwritten love letter',50,3,4],['flame','Full-body massage (1 hour)',90,4,6],['flame','Breakfast and cuddles in bed',120,5,8],['flame','Outfit of your choice for date night',120,6,10],
+ ['flame','You plan the whole evening',150,7,12],['flame','Themed dress-up date',150,8,15],['flame','Try a brand-new date idea together',200,9,18],['flame','Wildcard date request (they can veto)',250,10,25]];
 /* Single-player: rewards you give yourself */
 const SOLO_CATS=[['care','Treat yourself'],['game','Free time'],['date','Bigger treats'],['flame','Splurge']];
 const SOLO_SHOP=[
@@ -56,6 +56,9 @@ const SOLO_SHOP=[
 const LEVELS=[0,40,110,220,370,570,820,1130,1500,1950];
 const RANKS=['Errand Boy','Delivery Guy','Handyman','Reliable','Boyfriend Material','Keeper','Legend','Husband Material','Icon','Main Character'];
 const xpOf=q=>pay(q)+5;
+/* Hearts: a second currency for Romance rewards. Quests carry 0–3 (set by Player 2); old quests default to 1. */
+const heartsOf=q=>q.pay==null?0:(q.hrt??1);
+const H=n=>n+'♥';
 function lvlOf(xp){let l=1;LEVELS.forEach((t,i)=>{if(xp>=t)l=i+1});const cur=LEVELS[l-1],nxt=LEVELS[l]??null;return{lvl:l,rank:RANKS[l-1],xp,cur,nxt,pct:nxt?Math.round((xp-cur)/(nxt-cur)*100):100}}
 const FINE=.25,BOOT=Date.now(),MELB=[-37.8136,144.9631];
 
@@ -94,8 +97,8 @@ let D={quests:[],orders:[],shop:[],places:[],presence:[],meta:[]},metaLoaded=fal
 let P={name:'',icon:'p-home',lat:null,lng:null,q:'',results:[]};
 let lastLvl=null;
 let seen=new Set(ls.get('sq-seen',[]));
-let F={lc:'coffee',pick:null,cat:'coffee',title:'',note:'',place:'',lat:null,lng:null,q:'',results:[],when:'Whenever',pay:8};
-let R={cat:'care',title:'',cost:'',lv:1};
+let F={hrt:1,lc:'coffee',pick:null,cat:'coffee',title:'',note:'',place:'',lat:null,lng:null,q:'',results:[],when:'Whenever',pay:8};
+let R={cat:'care',title:'',cost:'',lv:1,hearts:''};
 
 /* ---------- map ---------- */
 const MQ=matchMedia('(prefers-color-scheme: dark)');
@@ -458,7 +461,8 @@ function ledger(){
  const fines=D.quests.filter(q=>q.status==='wasted').reduce((s,q)=>s+Math.round(pay(q)*FINE),0);
  const spent=D.orders.filter(o=>o.status!=='declined').reduce((s,o)=>s+(+o.cost||0),0);
  const xp=D.quests.filter(q=>q.status==='done').reduce((s,q)=>s+xpOf(q),0);
- return{earned,fines,spent,bal:earned-fines-spent,...lvlOf(xp)};
+ const hEarned=D.quests.filter(q=>q.status==='done').reduce((s,q)=>s+heartsOf(q),0),hSpent=D.orders.filter(o=>o.status!=='declined').reduce((s,o)=>s+(+o.hearts||0),0);
+ return{earned,fines,spent,bal:earned-fines-spent,hEarned,hSpent,hearts:hEarned-hSpent,...lvlOf(xp)};
 }
 
 /* ---------- storage: Firebase when configured, this phone otherwise ---------- */
@@ -523,7 +527,7 @@ const STL={new:'New',active:'Accepted',done:'Complete',wasted:'Failed',pending:'
 const ago=t=>{const m=Math.round((Date.now()-t)/60000);return m<1?'just now':m<60?m+' min ago':m<1440?Math.round(m/60)+' h ago':Math.round(m/1440)+' d ago'};
 const openQ=()=>D.quests.filter(q=>q.status==='new'||q.status==='active').sort((a,b)=>b.createdAt-a.createdAt);
 function qItem(q,acts){
- const amt=q.status==='wasted'?`<span class="price neg">−${money(pay(q)*FINE)}</span>`:`<span class="price">${money(pay(q))}</span>`;
+ const amt=q.status==='wasted'?`<span class="price neg">−${money(pay(q)*FINE)}</span>`:`<span class="price">${money(pay(q))}${!SOLO()&&heartsOf(q)?`<b class="hcost">+${H(heartsOf(q))}</b>`:''}</span>`;
  const dist=me&&hasLL(q)&&(q.status==='new'||q.status==='active')?' · '+fmtDist(km(me,[q.lat,q.lng])):'';
  return `<div class="item${q.id===selId?' sel':''}" data-k="quests" data-id="${esc(q.id)}"><div class="ico">${icon(q.cat)}</div><div>
  <p class="it hud" data-sel="${esc(q.id)}">${esc(q.title)}</p>
@@ -532,7 +536,7 @@ function qItem(q,acts){
 function oItem(o,acts){
  return `<div class="item" data-k="orders" data-id="${esc(o.id)}"><div class="ico">${icon(o.cat)}</div><div>
  <p class="it hud">${esc(o.title)}</p><p class="meta"><span class="st-chip c-${esc(o.status)}">${SOLO()&&o.status==='pending'?'To claim':SOLO()&&o.status==='delivered'?'Claimed':STL[o.status]||''}</span>${o.custom?'Custom request · ':''}${ago(o.createdAt)}</p>
- ${acts?`<div class="acts">${acts}</div>`:''}</div><span class="price${o.status==='declined'?'':' neg'}">${o.status==='declined'?'refunded':'−'+money(o.cost)}</span></div>`}
+ ${acts?`<div class="acts">${acts}</div>`:''}</div><span class="price${o.status==='declined'?'':' neg'}">${o.status==='declined'?'refunded':'−'+money(o.cost)}${o.hearts&&o.status!=='declined'?`<b class="hcost">−${H(o.hearts)}</b>`:''}</span></div>`}
 const none=t=>`<div class="none">${t}</div>`;
 
 const TABS={solo:[['log','Quest log'],['post','New quest'],['slist','Shopping list'],['orders','My rewards']],angus:[['log','Quest log'],['orders','My favours']],blaise:[['post','Post a quest'],['slist','Shopping list'],['mine','My quests'],['deliver','Favours to deliver']]};
@@ -564,7 +568,7 @@ function renderCard(){
  const dir=hasLL(s)?`<a href="https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lng}" target="_blank" rel="noopener">Directions</a>`:'';
  const list=s.items?.length?`<button class="btn ghost listbtn" data-sheet="${esc(s.id)}">🛒 Shopping list · ${s.items.filter(i=>i.done).length}/${s.items.length}</button>`:'';
  $('qcard').innerHTML=`<div class="qcard"><button class="qx" data-do="closecard" aria-label="Close">×</button>${s.status==='new'?'<span class="tag hud">New quest</span>':''}<div class="qhead"><div class="ini hud">${esc(NB().slice(0,1))}</div><p class="qt hud">${esc(s.title)}</p></div>
-  <p class="qa"><span>+${money(pay(s))}</span> <span class="xpt">+${xpOf(s)} XP</span> · ${esc(NB())} will appreciate this</p>${s.note?`<p class="qn">${esc(s.note)}</p>`:''}
+  <p class="qa"><span>+${money(pay(s))}</span> <span class="xpt">+${xpOf(s)} XP</span>${!SOLO()&&heartsOf(s)?` <span class="hcol">+${H(heartsOf(s))}</span>`:''} · ${esc(NB())} will appreciate this</p>${s.note?`<p class="qn">${esc(s.note)}</p>`:''}
   <div class="qp">${d}<span>${esc(s.place||'Anywhere')} · ${esc(s.when||'Whenever')}</span>${dir}</div>${list}${role==='angus'&&hasLL(s)?`<button class="btn wpbtn" data-nav="${esc(s.id)}">${NAV.qid===s.id?'Waypoint set':'Set waypoint'}</button>`:''}</div>`;
 }
 
@@ -573,20 +577,21 @@ function vLog(open,fin){
  <div class="list">${open.length?open.map(q=>qItem(q,(hasLL(q)?`<button class="btn ghost" data-nav="${esc(q.id)}">${NAV.qid===q.id?'Waypoint set':'Waypoint'}</button>`:'')+(q.status==='new'?`<button class="btn" data-do="accept">Accept quest</button>`:`<button class="btn cashb" data-do="pass">Complete quest</button>`+(SOLO()?'<button class="btn ghost" data-do="waste">Give up</button>':'')))).join(''):none(SOLO()?'No quests yet. Add one from New quest.':'No active quests. Enjoy the free roam.')}</div>
  <h3 class="hud">Finished</h3><div class="list">${fin.length?fin.map(q=>qItem(q,'')).join(''):none('Nothing finished yet.')}</div>`;
 }
-const allShop=()=>(SOLO()?SOLO_SHOP:SHOP).map(([cat,title,cost,lv],i)=>({id:'s'+i,cat,title,cost,lv})).concat(D.shop.map(s=>({...s,custom:true})));
+const allShop=()=>(SOLO()?SOLO_SHOP:SHOP).map(([cat,title,cost,lv,hearts],i)=>({id:'s'+i,cat,title,cost,lv,hearts:hearts||0})).concat(D.shop.map(s=>({...s,custom:true})));
 function shopCards(items,L){
- return items.map(it=>{const lv=it.lv||1,locked=L.lvl<lv,poor=L.bal<it.cost;
-  const btn=locked?`<button class="btn ghost" disabled>🔒 Unlocks at level ${lv}</button>`:`<button class="btn cashb" data-do="buy" ${poor?'disabled':''}>${poor?'Need '+money(it.cost-L.bal)+' more':'Buy'}</button>`;
+ return items.map(it=>{const lv=it.lv||1,hn=+it.hearts||0,locked=L.lvl<lv,poor=L.bal<it.cost,shy=L.hearts<hn;
+  const need=[poor?money(it.cost-L.bal):'',shy?H(hn-L.hearts):''].filter(Boolean).join(' + ');
+  const btn=locked?`<button class="btn ghost" disabled>🔒 Unlocks at level ${lv}</button>`:`<button class="btn cashb" data-do="buy" ${need?'disabled':''}>${need?'Need '+need+' more':'Buy'}</button>`;
   return `<div class="item${locked?' locked':''}" data-shop="${esc(it.id)}"><div class="ico">${icon(it.cat)}</div><div><p class="it hud">${esc(it.title)}</p>
-  <p class="meta">${lv>1?'Level '+lv+(it.custom?' · ':''):''}${it.custom?(SOLO()?'Your reward':'Added by '+esc(NB())):''}</p><div class="acts">${btn}</div></div><span class="price">${money(it.cost)}</span></div>`}).join('');
+  <p class="meta">${lv>1?'Level '+lv+(it.custom?' · ':''):''}${it.custom?(SOLO()?'Your reward':'Added by '+esc(NB())):''}</p><div class="acts">${btn}</div></div><span class="price">${money(it.cost)}${hn?`<b class="hcost">+ ${H(hn)}</b>`:''}</span></div>`}).join('');
 }
 function vShop(L){
  const items=allShop();
  let h=`<h2 class="hud">Rewards shop</h2><p class="sub">${SOLO()?'Spend what you\'ve earned on rewards for yourself. Add your own below.':'Spend what you\'ve earned on favours from '+esc(NB())+'. They deliver them and mark them done.'}</p>
  <div class="lvcard"><b class="hud">Level ${L.lvl} · ${L.rank}</b><div class="xpbar big"><i style="width:${L.pct}%"></i></div><span>${L.nxt?`${L.xp} / ${L.nxt} XP · ${L.nxt-L.xp} XP to level ${L.lvl+1}`:`${L.xp} XP · max level`}</span></div>
- <div class="ledger"><div><b class="price">${money(L.bal)}</b><span>to spend</span></div><div><b>${money(L.earned)}</b><span>earned</span></div><div><b>${money(L.spent+L.fines)}</b><span>spent and fined</span></div></div>`;
+ <div class="ledger"><div><b class="price">${money(L.bal)}</b><span>cash to spend</span></div>${SOLO()?`<div><b>${money(L.earned)}</b><span>earned</span></div>`:`<div><b class="hcol">${H(L.hearts)}</b><span>hearts to spend</span></div>`}<div><b>${money(L.spent+L.fines)}</b><span>spent and fined</span></div></div>`;
  for(const [k,n] of (SOLO()?SOLO_CATS:RCATS)){
-  h+=`<h3 class="hud">${n}</h3><div class="list">${shopCards(items.filter(i=>i.cat===k).sort((a,b)=>(a.lv||1)-(b.lv||1)||a.cost-b.cost),L)}</div>`;
+  h+=`<h3 class="hud">${n}${k==='flame'&&!SOLO()?` <span class="hbal">${H(L.hearts)} to spend</span>`:''}</h3>${k==='flame'&&!SOLO()?`<p class="sub">Romance rewards cost hearts as well as cash. Earn hearts from quests ${esc(NB())} sets.</p>`:''}<div class="list">${shopCards(items.filter(i=>i.cat===k).sort((a,b)=>(a.lv||1)-(b.lv||1)||a.cost-b.cost),L)}</div>`;
  }
  if(SOLO())h+=`<h3 class="hud">Add your own reward</h3>`+rewardForm(L)+customList();
  else h+=`<h3 class="hud">Request a custom favour</h3><form class="box" id="customForm"><div><label for="cT">What do you want?</label><input type="text" id="cT" maxlength="70" required placeholder="Watch the footy with me, no complaints"></div>
@@ -645,6 +650,7 @@ function vPost(){
    ${locBlock()}${F.lat==null?'<p class="hint">Optional. Leave it empty for jobs at home.</p>':''}
   </div>
   <div class="row2"><div><label for="fM">Pay</label><div class="money"><input type="number" id="fM" min="1" max="2000" inputmode="numeric" required value="${esc(F.pay)}"></div></div>
+  ${SOLO()?'':`<div><span class="lbl">Hearts</span><div class="chips">${[0,1,2,3].map(n=>`<button type="button" class="chip hchip" data-hrt="${n}" aria-pressed="${F.hrt===n}">${n?'♥'.repeat(n):'None'}</button>`).join('')}</div><p class="hint">Hearts unlock Romance rewards. Give more for the sweet stuff.</p></div>`}
   <div><span class="lbl">When</span><div class="chips">${['Whenever','Today','Tonight','ASAP'].map(w=>`<button type="button" class="chip" data-when="${w}" aria-pressed="${F.when===w}">${w}</button>`).join('')}</div></div></div>
   <div><button class="btn" type="submit">Send quest</button></div></form>`;
 }
@@ -660,9 +666,10 @@ function rewardForm(L){
  return `<form class="box" id="rform"><div><span class="lbl">Section</span><div class="chips">${(SOLO()?SOLO_CATS:RCATS).map(([k,n])=>`<button type="button" class="chip" data-rc="${k}" aria-pressed="${R.cat===k}">${icon(k)}${n}</button>`).join('')}</div></div>
  <div class="row2"><div><label for="rT">Reward</label><input type="text" id="rT" maxlength="70" required placeholder="${SOLO()?'New sneakers':'Movie night, my treat'}" value="${esc(R.title)}"></div>
  <div><label for="rC">Price</label><div class="money"><input type="number" id="rC" min="1" max="5000" inputmode="numeric" required placeholder="35" value="${esc(R.cost)}"></div></div></div>
+ ${R.cat==='flame'&&!SOLO()?`<div><label for="rH">Hearts needed</label><input type="number" id="rH" min="0" max="99" inputmode="numeric" placeholder="5" value="${esc(R.hearts)}"><p class="hint">Romance rewards cost hearts as well as cash.</p></div>`:''}
  <div><span class="lbl">Unlocks at level</span><div class="chips">${[1,2,3,4,5,6,7,8,9,10].map(n=>`<button type="button" class="chip" data-rl="${n}" aria-pressed="${R.lv===n}">${n}</button>`).join('')}</div><p class="hint">${SOLO()?'You are':esc(NA())+' is'} level ${L.lvl} right now.</p></div>
  <div><button class="btn" type="submit">Add to shop</button></div></form>`}
-function customList(){return `<h3 class="hud">${SOLO()?'Your rewards':'Your added rewards'}</h3><div class="list">${D.shop.length?D.shop.map(s=>`<div class="item" data-k="shop" data-id="${esc(s.id)}"><div class="ico">${icon(s.cat)}</div><div><p class="it hud">${esc(s.title)}</p><p class="meta">Level ${s.lv||1}</p><div class="acts"><button class="btn ghost" data-do="del">Remove</button></div></div><span class="price">${money(s.cost)}</span></div>`).join(''):none('None added yet.')}</div>`}
+function customList(){return `<h3 class="hud">${SOLO()?'Your rewards':'Your added rewards'}</h3><div class="list">${D.shop.length?D.shop.map(s=>`<div class="item" data-k="shop" data-id="${esc(s.id)}"><div class="ico">${icon(s.cat)}</div><div><p class="it hud">${esc(s.title)}</p><p class="meta">Level ${s.lv||1}</p><div class="acts"><button class="btn ghost" data-do="del">Remove</button></div></div><span class="price">${money(s.cost)}${s.hearts?`<b class="hcost">+ ${H(s.hearts)}</b>`:''}</span></div>`).join(''):none('None added yet.')}</div>`}
 function vRewards(L){
  return `<h2 class="hud">Shop items</h2><p class="sub">Add your own rewards for ${esc(NA())} to save up for. They have ${money(L.bal)} right now.</p>`+rewardForm(L)+customList();
 }
@@ -686,7 +693,7 @@ function vList(open,fin,L){
 }
 function helpHTML(){const A=esc(NA()),B=esc(NB()),solo=SOLO();const H=(t,b)=>`<details><summary>${t}</summary><div>${b}</div></details>`;
  const map=H('The map',`<ul><li><b>Purple building</b>: a quest is there. <b>Yellow building</b>: a saved place. Tap any shop or café icon to see what it is, with hours when known.</li><li><b>2D / 3D</b> button: flat or tilted view. Drag up or down with two fingers to tilt.</li><li>Twist with two fingers to rotate. The compass button turns the map back to north.</li><li>◎ shows where you are and makes the map follow you during directions.</li><li><b>Places</b> (bottom bar): pin your own spots with an icon.</li></ul>`);
- const cash=H('Cash, XP and levels',`<ul><li>Each completed quest pays its cash and gives XP equal to the pay plus 5.</li><li>There are 10 levels, from Errand Boy to Main Character. Higher levels unlock better rewards.</li><li>A failed quest costs a quarter of its pay. XP is never taken away.</li></ul>`);
+ const cash=H('Cash, XP and levels',`<ul><li>Each completed quest pays its cash and gives XP equal to the pay plus 5.</li><li>There are 10 levels, from Errand Boy to Main Character. Higher levels unlock better rewards.</li><li>A failed quest costs a quarter of its pay. XP is never taken away.</li>${solo?'':`<li><b>Hearts</b> (♥) are a second currency. ${B} gives 0–3 hearts on each quest, and Romance rewards cost hearts as well as cash.</li>`}</ul>`);
  const settings=H('Settings',`<ul><li><b>Game mode</b>: 1 player or 2 players. Progress stays when you switch.</li><li><b>UI size</b>, <b>Theme</b> (light, dark or follow the phone), <b>Map style</b> (Default, Desert or Midnight) and <b>3D buildings</b> (solid or see-through).</li>${solo?'':`<li><b>${B}'s tab</b>: unlock or lock it on this phone.</li><li><b>Location sharing</b> (${A} only): shows ${B} your street and suburb, never your exact spot.</li>`}<li><b>Restart progress</b>: clears quests, rewards, cash and XP. You can keep or change the names and mode.</li></ul>`);
  const trouble=H('Troubleshooting',`<ul><li><b>Map or location not working</b>: allow location for Safari or the app in your phone's Settings.</li>${solo?'':`<li><b>Changes not showing on the other phone</b>: check the top says <b>Synced with both phones</b>, then reopen the app.</li><li><b>Forgot ${B}'s password</b>: restart progress (you can keep the names), then set a new one.</li>`}<li><b>Lost your game after adding to home screen</b>: open the invite link again from inside the home-screen app.</li><li>Location, directions and mission areas only work while the app is open.</li></ul>`);
  const setup=H('Getting set up',`<ol><li>Open the app in <b>Safari</b> (iPhone) or <b>Chrome</b> (Android) and tap <b>Start a new game</b>.</li><li>Choose <b>1 player</b> or <b>2 players</b> and enter the names.${solo?'':` In 2 players, ${B} also picks a password that locks their tab.`}</li><li>Add it to your home screen: Share → <b>Add to Home Screen</b> on iPhone, or ⋮ → <b>Install app</b> on Android. Use that icon from then on.</li>${solo?'':`<li>Tap <b>Invite</b> at the top and send the link. ${B} opens it on their phone and enters their password once.</li>`}<li>Tap ◎ on the map and allow location.</li></ol>`);
@@ -721,12 +728,12 @@ function vSettings(){
   <div class="srow danger"><span class="lbl">Restart progress</span><p class="hint">Deletes every quest and favour, and resets cash and XP to zero for both of you. Saved places and shop items stay.</p><button class="btn red" data-do="restart">Restart progress</button></div>
  </div>`;
 }
-const TYPING=['devP','fT','fN','fQ','fM','rT','rC','cT','cC','pN','pQ','sT','sI','sN','sM','uiS'];
+const TYPING=['rH','devP','fT','fN','fQ','fM','rT','rC','cT','cC','pN','pQ','sT','sI','sN','sM','uiS'];
 function render(force){
  const L=ledger();$('lvl').textContent=L.lvl;$('rank').textContent=L.rank;$('xpfill').style.width=L.pct+'%';
  if(store&&lastLvl!==null&&L.lvl>lastLvl&&role==='angus')setTimeout(()=>over('pass','Level up','Level '+L.lvl+' · '+L.rank+' · New rewards unlocked'),2600);
  if(store)lastLvl=L.lvl;
- $('cash').textContent=Math.round(L.bal).toLocaleString('en-AU');$('cash').parentElement.style.color=L.bal<0?'var(--red)':'';
+ $('cash').textContent=Math.round(L.bal).toLocaleString('en-AU');$('hearts').textContent=L.hearts;$('heartBox').hidden=SOLO();$('cash').parentElement.style.color=L.bal<0?'var(--red)':'';
  const open=openQ();
  const fin=D.quests.filter(q=>q.status==='done'||q.status==='wasted').sort((a,b)=>(b.doneAt||b.createdAt)-(a.doneAt||a.createdAt));
  if(selId&&!open.find(q=>q.id===selId))selId=null;
@@ -771,14 +778,15 @@ document.addEventListener('click',async e=>{
  const t=e.target.closest('[data-tab]');if(t){grab();pgrab();sgrab();tab=t.dataset.tab;picking=null;$('pickHint').hidden=true;document.activeElement?.blur?.();render(true);return}
  const sel=e.target.closest('[data-sel]');if(sel){selId=sel.dataset.sel;screen='home';const q=D.quests.find(x=>x.id===selId);if(q&&hasLL(q))go([q.lat,q.lng],Math.max(map.getZoom(),15));render();window.scrollTo({top:0,behavior:'smooth'});return}
  const lc=e.target.closest('[data-lc]');if(lc){grab();F.lc=lc.dataset.lc;render();return}
- const lb=e.target.closest('[data-lib]');if(lb){grab();const t=lb.dataset.lib;F.pick=t;if(t){const l=qlib().find(x=>x[1]===t);F.cat=l[0];F.title=l[1];F.pay=l[2]}else{F.cat=F.lc;F.title='';F.pay=''}render();$(t?'fN':'fT')?.focus();return}
+ const lb=e.target.closest('[data-lib]');if(lb){grab();const t=lb.dataset.lib;F.pick=t;if(t){const l=qlib().find(x=>x[1]===t);F.cat=l[0];F.title=l[1];F.pay=l[2];F.hrt=l[0]==='care'?2:l[2]>=40?2:1}else{F.cat=F.lc;F.title='';F.pay=''}render();$(t?'fN':'fT')?.focus();return}
+ const hb2=e.target.closest('[data-hrt]');if(hb2){grab();F.hrt=+hb2.dataset.hrt;render(true);return}
  const wb=e.target.closest('[data-when]');if(wb){grab();F.when=wb.dataset.when;render();return}
  const pi=e.target.closest('[data-pi]');if(pi){pgrab();P.icon=pi.dataset.pi;render();return}
  const pr=e.target.closest('[data-pres]');if(pr){pgrab();const r=P.results[+pr.dataset.pres];P.lat=r.lat;P.lng=r.lng;if(!P.name)P.name=r.name.split(',')[0];P.results=[];go([r.lat,r.lng],16);render();return}
  const up=e.target.closest('[data-usep]');if(up){grab();const p=D.places.find(x=>x.id===up.dataset.usep);if(p){go([p.lat,p.lng],16);setQuestSpot(p.lat,p.lng,p.name)}return}
  const gt=e.target.closest('[data-goto]');if(gt){const p=D.places.find(x=>x.id===gt.dataset.goto);if(p){go([p.lat,p.lng],16);window.scrollTo({top:0,behavior:'smooth'})}return}
  const rs=e.target.closest('[data-res]');if(rs){grab();const r=F.results[+rs.dataset.res];go([r.lat,r.lng],16);setQuestSpot(r.lat,r.lng,r.name);return}
- const rc=e.target.closest('[data-rc]');if(rc){R.title=$('rT').value;R.cost=$('rC').value;R.cat=rc.dataset.rc;render();return}
+ const rc=e.target.closest('[data-rc]');if(rc){R.title=$('rT').value;R.cost=$('rC').value;if($('rH'))R.hearts=$('rH').value;R.cat=rc.dataset.rc;render();return}
  const rl=e.target.closest('[data-rl]');if(rl){R.title=$('rT').value;R.cost=$('rC').value;R.lv=+rl.dataset.rl;render();return}
  const b=e.target.closest('[data-do]');if(!b)return;const d=b.dataset.do;
  if(d==='closecard'){selId=null;render();return}
@@ -799,11 +807,11 @@ document.addEventListener('click',async e=>{
  if(d==='phere'){pgrab();if(me){P.lat=+me[0].toFixed(6);P.lng=+me[1].toFixed(6);go(me,16);render()}else navigator.geolocation?.getCurrentPosition(p=>{P.lat=+p.coords.latitude.toFixed(6);P.lng=+p.coords.longitude.toFixed(6);go([P.lat,P.lng],16);render()},()=>toast('Location is off','Allow location for Side Quests in Settings'));return}
  if(d==='pclear'){pgrab();P.lat=P.lng=null;render();return}
  if(d==='clearplace'){grab();F.lat=F.lng=null;F.bld=null;F.place='';F.q='';render();return}
- if(d==='buy'){const it=allShop().find(x=>x.id===b.closest('[data-shop]').dataset.shop);if(!it||ledger().bal<it.cost||ledger().lvl<(it.lv||1))return;
-  put('orders',{id:uid('o'),title:it.title,cat:it.cat,cost:+it.cost,status:'pending',createdAt:Date.now()});over('buy','Favour unlocked',it.title+' · −'+money(it.cost));return}
+ if(d==='buy'){const it=allShop().find(x=>x.id===b.closest('[data-shop]').dataset.shop);const LL=ledger();if(!it||LL.bal<it.cost||LL.lvl<(it.lv||1)||LL.hearts<(+it.hearts||0))return;
+  put('orders',{id:uid('o'),title:it.title,cat:it.cat,cost:+it.cost,hearts:+it.hearts||0,status:'pending',createdAt:Date.now()});over('buy',SOLO()?'Reward unlocked':'Favour unlocked',it.title+' · −'+money(it.cost)+(it.hearts?' · −'+H(it.hearts):''));return}
  const row=b.closest('.item');if(!row)return;const k=row.dataset.k,id=row.dataset.id;const o=D[k].find(x=>x.id===id);if(!o)return;
  if(d==='accept'){patch(k,id,{status:'active'});toast('Quest accepted',o.title)}
- if(d==='pass'){closeSheet();patch(k,id,{status:'done',doneAt:Date.now()});over('pass','Quest complete','+'+money(pay(o))+'  ·  +'+xpOf(o)+' XP')}
+ if(d==='pass'){closeSheet();patch(k,id,{status:'done',doneAt:Date.now()});over('pass','Quest complete','+'+money(pay(o))+'  ·  +'+xpOf(o)+' XP'+(!SOLO()&&heartsOf(o)?'  ·  +'+H(heartsOf(o)):''))}
  if(d==='waste'){patch(k,id,{status:'wasted',doneAt:Date.now()});over('dead','Quest failed',o.title)}
  if(d==='deliver'){patch(k,id,{status:'delivered',doneAt:Date.now()});toast('Delivered',o.title)}
  if(d==='decline'){if(b.dataset.sure){patch(k,id,{status:'declined'});toast('Declined and refunded',o.title)}else{b.dataset.sure=1;b.textContent='Tap again to decline'}}
@@ -812,17 +820,17 @@ document.addEventListener('click',async e=>{
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='sI'){e.preventDefault();addItem()}if(e.key==='Enter'&&e.target.id==='fQ'){e.preventDefault();doFind()}if(e.key==='Enter'&&e.target.id==='pQ'){e.preventDefault();document.querySelector('[data-do=pfind]')?.click()}});
 document.addEventListener('submit',e=>{e.preventDefault();const f=e.target;
  if(f.id==='qform'){grab();const title=F.title.trim(),p=Math.round(+F.pay);if(!title||!(p>0))return;
-  const q={id:uid('q'),title,note:F.note.trim(),place:F.lat!=null?F.place:'',cat:F.pick?F.cat:F.lc,when:F.when,pay:p,status:SOLO()?'active':'new',createdAt:Date.now()};
+  const q={id:uid('q'),title,note:F.note.trim(),place:F.lat!=null?F.place:'',cat:F.pick?F.cat:F.lc,when:F.when,pay:p,hrt:SOLO()?0:F.hrt,status:SOLO()?'active':'new',createdAt:Date.now()};
   if(F.lat!=null){q.lat=F.lat;q.lng=F.lng;if(F.bld)q.bld=F.bld}
   put('quests',q);F={...F,pick:null,title:'',note:'',place:'',lat:null,lng:null,bld:null,q:'',results:[],pay:''};document.activeElement.blur();toast(SOLO()?'Quest added':'Quest sent',SOLO()?'It\'s on your map':NA()+' will see it on his map');render()}
  if(f.id==='sform'){sgrab();if(!S.items.length)return;const p=Math.round(+(S.pay||slPay()));
-  const q={id:uid('q'),title:S.title.trim()||'Shopping run',note:S.note.trim(),place:F.lat!=null?F.place:'',cat:'shop',when:'Today',pay:p>0?p:slPay(),items:S.items.map(t=>({t,done:false})),status:SOLO()?'active':'new',createdAt:Date.now()};
+  const q={id:uid('q'),title:S.title.trim()||'Shopping run',note:S.note.trim(),place:F.lat!=null?F.place:'',cat:'shop',when:'Today',pay:p>0?p:slPay(),items:S.items.map(t=>({t,done:false})),hrt:SOLO()?0:1,status:SOLO()?'active':'new',createdAt:Date.now()};
   if(F.lat!=null){q.lat=F.lat;q.lng=F.lng;if(F.bld)q.bld=F.bld}
   put('quests',q);S={title:'',items:[],note:'',pay:''};F={...F,lat:null,lng:null,bld:null,place:'',q:'',results:[]};document.activeElement.blur();toast('List sent',q.items.length+' items for '+NA());render()}
  if(f.id==='pform'){pgrab();const name=P.name.trim();if(!name)return;if(P.lat==null){toast('Pick a location','Search, tap the map or use where you are');return}
   const pid=uid('p'),pl={id:pid,name,icon:P.icon,lat:P.lat,lng:P.lng,createdAt:Date.now()};put('places',pl);pickBuilding(pl.lat,pl.lng).then(b=>{if(b)patch('places',pid,{bld:b})});P={name:'',icon:P.icon,lat:null,lng:null,q:'',results:[]};document.activeElement.blur();toast('Place saved',name);render()}
  if(f.id==='rform'){const title=$('rT').value.trim(),c=Math.round(+$('rC').value);if(!title||!(c>0))return;
-  put('shop',{id:uid('r'),title,cost:c,cat:R.cat,lv:R.lv,createdAt:Date.now()});R={cat:R.cat,title:'',cost:'',lv:R.lv};document.activeElement.blur();toast('Added to the shop',title);render()}
+  const hn=R.cat==='flame'&&$('rH')?Math.max(0,Math.round(+$('rH').value||0)):0;put('shop',{id:uid('r'),title,cost:c,hearts:hn,cat:R.cat,lv:R.lv,createdAt:Date.now()});R={cat:R.cat,title:'',cost:'',lv:R.lv,hearts:''};document.activeElement.blur();toast('Added to the shop',title);render()}
  if(f.id==='customForm'){const title=$('cT').value.trim(),c=Math.round(+$('cC').value);if(!title||!(c>0))return;
   if(ledger().bal<c){toast('Not enough cash','You have '+money(ledger().bal));return}
   put('orders',{id:uid('o'),title,cat:'other',cost:c,custom:true,status:'pending',createdAt:Date.now()});document.activeElement.blur();over('buy','Request sent',title+' · −'+money(c))}
@@ -875,8 +883,9 @@ $('nForm').addEventListener('submit',async e=>{e.preventDefault();e.stopPropagat
  let pw=N?.pw||null;
  if(duo){const p=$('nP').value;if(p.length<4)return bad('The password needs at least 4 characters.');if(p!==$('nP2').value)return bad('The two passwords don\'t match.');pw=await sha(game+':'+p);if($('nMine').checked){ls.set('sq-unlock',pw)}}
  const doc={id:'names',mode:duo?'duo':'solo',doer:doer.slice(0,24),giver:(giver||N?.giver||'').slice(0,24),pw:duo?pw:(N?.pw||null),at:Date.now()};
+ const mine=duo&&$('nMine')?.checked;
  put('meta',doc);$('names').hidden=true;setupKind=null;
- if(duo&&$('nMine')?.checked){role='blaise';ls.set('sq-role','blaise')}
+ setRole(mine?'blaise':'angus');
  toast(k==='pw'?'Password saved':'Game on',duo?doc.doer+' does the quests, '+doc.giver+' sets them':'Single player: set your own quests')});
 
 /* unlocking Player 2's tab */

@@ -274,3 +274,13 @@ body.navving .empty-map{display:none}
 .err{color:var(--red);font-weight:600;margin:4px 0 0}.err[hidden]{display:none}
 .role[hidden]{display:none}
 .names-in .seg{margin-top:4px}
+
+/* hearts */
+.hearts{margin-inline-start:10px;font-size:clamp(20px,5.5vw,26px);font-weight:700;color:#ff6fa8;line-height:1;white-space:nowrap;text-shadow:0 2px 0 #000}.hearts[hidden]{display:none}
+.hcost{display:block;margin-top:3px;font:700 15px Oswald,sans-serif;color:#ff4f93;text-align:right}
+.hcol{color:#ff6fa8!important}
+.hbal{font-size:15px;color:#ff4f93;margin-inline-start:8px}
+.hchip{color:#ff4f93!important}
+@media(max-width:420px){.hearts{font-size:20px;margin-inline-start:6px}}
+
+.wallet{display:grid;justify-items:end;margin-inline-start:10px;gap:2px}.wallet .cash{margin:0}.wallet .hearts{margin:0;font-size:17px}
