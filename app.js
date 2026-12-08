@@ -29,7 +29,7 @@ const LIB=[
 /* Rewards are priced against the quests above. A busy week earns about $100–150 */
 const RCATS=[['care','Sweet'],['game','Freedom'],['date','Treats'],['flame','Spicy']];
 const SHOP=[
- ['care','Head scratches during a movie',15,1],['care','You pick the movie',10,1],['care','You pick dinner, no veto',20,1],['care','Breakfast in bed from Blaise',25,2],['care','Lazy sleep-in, she does the morning',30,2],['care','She cooks your favourite dinner',40,3],['care','Back massage (30 min)',60,4],
+ ['care','Head scratches during a movie',15,1],['care','You pick the movie',10,1],['care','You pick dinner, no veto',20,1],['care','Breakfast in bed, made for you',25,2],['care','Lazy sleep-in, she does the morning',30,2],['care','She cooks your favourite dinner',40,3],['care','Back massage (30 min)',60,4],
  ['game','Skip one chore',15,1],['game','Guilt-free gaming night',40,2],['game','Win one argument',50,3],['game','Boys\' night pass',60,3],['game','Full day off from quests',100,5],
  ['date','She shouts you lunch',30,2],['date','She pays for dinner out',80,4],['date','She plans a surprise date',90,5],['date','Weekend away, she plans it',300,8],
  ['flame','Shower together',40,2],['flame','A spicy photo, just for you',50,3],['flame','Full-body massage, no clothes',90,4],['flame','Wake-up surprise',120,5],['flame','Lingerie of your choice',120,6],
@@ -63,8 +63,10 @@ const inviteLink=()=>location.origin+location.pathname+'?g='+encodeURIComponent(
 let role=ls.get('sq-role','angus'),tab=null,screen='home',spicy=ls.get('sq-spicy',false);
 let S={title:'',items:[],note:'',pay:''},sheetId=null,sheetShown=new Set();
 let SEE=ls.get('sq-see',false);
+let N=null; // player names, shared in the game's meta/names document
+const NA=()=>N?.doer||'Player 1',NB=()=>N?.giver||'Player 2';
 let THEME=ls.get('sq-theme',{follow:true,mode:'light'}),UI=ls.get('sq-ui',100),SHARE=ls.get('sq-share',true),lastShare=null;
-let D={quests:[],orders:[],shop:[],places:[],presence:[]},store=null,selId=null,prev=null,me=null,picking=null,fitted=false,mapReady=false,inArea=null,warned=false;
+let D={quests:[],orders:[],shop:[],places:[],presence:[],meta:[]},metaLoaded=false,store=null,selId=null,prev=null,me=null,picking=null,fitted=false,mapReady=false,inArea=null,warned=false;
 let P={name:'',icon:'p-home',lat:null,lng:null,q:'',results:[]};
 let lastLvl=null;
 let seen=new Set(ls.get('sq-seen',[]));
@@ -77,10 +79,11 @@ let dark=THEME.follow?MQ.matches:THEME.mode==='dark';
 function applyTheme(){
  const was=dark;dark=THEME.follow?MQ.matches:THEME.mode==='dark';
  if(THEME.follow)document.documentElement.removeAttribute('data-theme');else document.documentElement.dataset.theme=THEME.mode;
- document.getElementById('map').classList.toggle('night',dark);
- if(was!==dark&&typeof map!=='undefined'){mapReady=false;map.setStyle(gtaStyle(dark),{diff:false})}
+ document.getElementById('map').classList.toggle('night',MAPSTYLE==='v'||(MAPSTYLE==='vi'&&dark));
+ if(was!==dark&&typeof map!=='undefined'&&MAPSTYLE==='vi')restyle();
 }
 MQ.addEventListener?.('change',()=>{if(THEME.follow)applyTheme()});
+function restyle(){mapReady=false;map.setStyle(gtaStyle(),{diff:false})}
 function applyUI(){document.documentElement.style.setProperty('--ui',UI/100)}
 /* keep the page scrollable past the bottom bar, whatever its real height (notch, UI size) */
 const navRO=new ResizeObserver(()=>document.documentElement.style.setProperty('--navh',document.querySelector('.bnav').getBoundingClientRect().height+'px'));
@@ -119,34 +122,56 @@ function drawPoi(id){
  x.save();x.translate(16,16);x.scale(1.6,1.6);x.strokeStyle=col;x.lineWidth=1.9;x.lineCap='round';x.lineJoin='round';x.stroke(new Path2D(d));x.restore();
  return x.getImageData(0,0,S,S);
 }
-/* Custom vector map style, in the spirit of an open-world game's pause map:
-   lavender city blocks, pale streets, bright parks and water, bold caps labels. */
-function gtaStyle(night){
- const c=night?{bg:'#1d2240',res:'#222848',bld:'#2b3360',park:'#1f4a3f',water:'#0e2c52',minor:'#3a4377',major:'#58639f',motor:'#8b7cc9',rail:'#4b5590',road:'#c3c9ee',place:'#e6e9ff',halo:'#1d2240'}
-  :{bg:'#a5afd9',res:'#9daad6',bld:'#8d99cb',park:'#8cc785',water:'#6c9ff0',minor:'#dde2f3',major:'#f4f5fb',motor:'#ffffff',rail:'#7c87bd',road:'#2c335e',place:'#1c2148',halo:'#dde2f3'};
+/* Map styles. Default is our take on the GTA 6 pause map (lavender blocks, white roads with outlines,
+   bright water and parks); San Andreas is the old tan radar map; GTA 5 is the dark grey pause map. */
+const PAL={
+ vi:{bg:'#b7c0e6',res:'#adb7e0',com:'#a6b0dc',ind:'#9fa8d2',park:'#93cf8a',wood:'#7fbf78',sand:'#f2e4b8',water:'#5fa8f0',waterline:'#4a8fdc',bld:'#9aa5d6',
+     path:'#d9def3',rail:'#8690c4',minor:'#f0f2fb',minorC:'#9aa4d2',major:'#ffffff',majorC:'#8992c6',motor:'#ffffff',motorC:'#7a83bb',road:'#2c335e',place:'#1c2148',halo:'#eef1fb'},
+ viN:{bg:'#1b2040',res:'#1f2546',com:'#232a4e',ind:'#212645',park:'#1d4a3c',wood:'#1a4236',sand:'#4a4433',water:'#0c2a50',waterline:'#16407a',bld:'#2d3563',
+     path:'#2f375f',rail:'#4b5590',minor:'#3b4479',minorC:'#141831',major:'#5a66a6',majorC:'#12162c',motor:'#8b7cc9',motorC:'#12162c',road:'#c3c9ee',place:'#e6e9ff',halo:'#1b2040'},
+ sa:{bg:'#c8b78c',res:'#c0ae84',com:'#bcab83',ind:'#b0a07a',park:'#6f9a4a',wood:'#5e8a3f',sand:'#e2cf96',water:'#4d6f9a',waterline:'#3a5a85',bld:'#a5947a',
+     path:'#ad9f7c',rail:'#6a6254',minor:'#8c8b86',minorC:'#5c5a52',major:'#6f6e6a',majorC:'#3f3e3a',motor:'#5b5a56',motorC:'#2e2d2a',road:'#2a2720',place:'#2a2416',halo:'#d8c9a0'},
+ v:{bg:'#2c3034',res:'#30353a',com:'#33383d',ind:'#2e3236',park:'#3d5c3b',wood:'#34503a',sand:'#6b6450',water:'#2f5478',waterline:'#25405f',bld:'#474d55',
+     path:'#454a50',rail:'#5a5f66',minor:'#62686f',minorC:'#1d2023',major:'#8d939a',majorC:'#1b1d20',motor:'#b9bec4',motorC:'#191b1e',road:'#e6e8ea',place:'#ffffff',halo:'#2c3034'}};
+let MAPSTYLE=ls.get('sq-mapstyle','vi');
+const pal=()=>MAPSTYLE==='vi'?(dark?PAL.viN:PAL.vi):PAL[MAPSTYLE];
+function mix(a,b,t){const p=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));const x=p(a),y=p(b);return '#'+x.map((v,i)=>Math.round(v+(y[i]-v)*t).toString(16).padStart(2,'0')).join('')}
+function gtaStyle(){
+ const c=pal(),night=MAPSTYLE==='v'||(MAPSTYLE==='vi'&&dark);
  const cls=v=>['match',['get','class'],v,true,false];
  const w=(a,b,c2)=>['interpolate',['exponential',1.6],['zoom'],10,a,15,b,18,c2];
+ const road=(id,classes,col,width,extra)=>({id,type:'line','source':'omt','source-layer':'transportation',filter:['all',cls(classes),['!=',['get','brunnel'],'tunnel']],layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':col,'line-width':width,...(extra||{})}});
  return{version:8,light:{anchor:'viewport',color:'#ffffff',intensity:night?.25:.4,position:[1.3,200,35]},glyphs:'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
   sources:{omt:{type:'vector',url:'https://tiles.openfreemap.org/planet'}},
   layers:[
    {id:'bg',type:'background',paint:{'background-color':c.bg}},
    {id:'res',type:'fill','source':'omt','source-layer':'landuse',filter:cls(['residential','suburb','neighbourhood']),paint:{'fill-color':c.res}},
+   {id:'com',type:'fill','source':'omt','source-layer':'landuse',filter:cls(['commercial','retail']),paint:{'fill-color':c.com}},
+   {id:'ind',type:'fill','source':'omt','source-layer':'landuse',filter:cls(['industrial','railway','garages']),paint:{'fill-color':c.ind}},
    {id:'park',type:'fill','source':'omt','source-layer':'park',paint:{'fill-color':c.park}},
-   {id:'green',type:'fill','source':'omt','source-layer':'landcover',filter:cls(['grass','wood','farmland']),paint:{'fill-color':c.park,'fill-opacity':.85}},
+   {id:'green',type:'fill','source':'omt','source-layer':'landcover',filter:cls(['grass','farmland']),paint:{'fill-color':c.park,'fill-opacity':.85}},
+   {id:'wood',type:'fill','source':'omt','source-layer':'landcover',filter:cls(['wood']),paint:{'fill-color':c.wood}},
+   {id:'sand',type:'fill','source':'omt','source-layer':'landcover',filter:cls(['sand']),paint:{'fill-color':c.sand}},
    {id:'pitch',type:'fill','source':'omt','source-layer':'landuse',filter:cls(['pitch','stadium','cemetery','playground']),paint:{'fill-color':c.park,'fill-opacity':.7}},
    {id:'water',type:'fill','source':'omt','source-layer':'water',paint:{'fill-color':c.water}},
+   {id:'waterline',type:'line','source':'omt','source-layer':'water',paint:{'line-color':c.waterline,'line-width':['interpolate',['linear'],['zoom'],12,.5,17,2]}},
    {id:'waterway',type:'line','source':'omt','source-layer':'waterway',paint:{'line-color':c.water,'line-width':w(1,3,8)}},
-   {id:'bld',type:'fill-extrusion','source':'omt','source-layer':'building',minzoom:14,paint:{'fill-extrusion-color':c.bld,'fill-extrusion-height':['interpolate',['linear'],['zoom'],14,0,15,['coalesce',['get','render_height'],6]],'fill-extrusion-base':['coalesce',['get','render_min_height'],0],'fill-extrusion-opacity':SEE?.45:1,'fill-extrusion-vertical-gradient':true}},
-   {id:'rail',type:'line','source':'omt','source-layer':'transportation',filter:cls(['rail','transit']),paint:{'line-color':c.rail,'line-width':w(.5,1.5,3),'line-dasharray':[3,2]}},
-   {id:'minor',type:'line','source':'omt','source-layer':'transportation',filter:cls(['minor','service','tertiary']),layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':c.minor,'line-width':w(.4,4,14)}},
-   {id:'major',type:'line','source':'omt','source-layer':'transportation',filter:cls(['primary','secondary','trunk']),layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':c.major,'line-width':w(1.2,7,22)}},
-   {id:'motor',type:'line','source':'omt','source-layer':'transportation',filter:cls(['motorway']),layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':c.motor,'line-width':w(1.6,9,26)}},
+   road('path',['path','track'],c.path,w(.2,1.2,3),{'line-dasharray':[2,1.5]}),
+   road('rail',['rail','transit'],c.rail,w(.5,1.5,3),{'line-dasharray':[3,2]}),
+   road('minorC',['minor','service','tertiary'],c.minorC,w(.6,5.6,17)),
+   road('majorC',['primary','secondary','trunk'],c.majorC,w(1.6,9,26)),
+   road('motorC',['motorway'],c.motorC,w(2,11.5,30)),
+   road('minor',['minor','service','tertiary'],c.minor,w(.4,4,14)),
+   road('major',['primary','secondary','trunk'],c.major,w(1.2,7,22)),
+   road('motor',['motorway'],c.motor,w(1.6,9,26)),
+   {id:'roadname',type:'symbol','source':'omt','source-layer':'transportation_name',minzoom:14,filter:cls(['primary','secondary','tertiary','minor','trunk','motorway']),
+    layout:{'symbol-placement':'line','text-field':['get','name'],'text-font':['Noto Sans Bold'],'text-size':['interpolate',['linear'],['zoom'],14,9,18,13],'text-transform':'uppercase','text-letter-spacing':.08,'text-max-angle':30},
+    paint:{'text-color':c.road,'text-halo-color':c.halo,'text-halo-width':1.4}},
+   // buildings come after roads and road names, so in 3D they hide whatever is behind them
+   {id:'bld',type:'fill-extrusion','source':'omt','source-layer':'building',minzoom:13,paint:{'fill-extrusion-color':c.bld,'fill-extrusion-height':['interpolate',['linear'],['zoom'],13,0,13.6,['coalesce',['get','render_height'],6]],'fill-extrusion-base':['coalesce',['get','render_min_height'],0],'fill-extrusion-opacity':SEE?.45:1,'fill-extrusion-vertical-gradient':true}},
    {id:'poi',type:'symbol','source':'omt','source-layer':'poi',minzoom:13.2,filter:['!=',POI_IMG,'none'],
     layout:{'icon-image':POI_IMG,'icon-size':['interpolate',['linear'],['zoom'],13.2,.6,15,.85,17,1],'symbol-sort-key':['get','rank'],'icon-padding':2,
      'text-field':['step',['zoom'],'',16.5,['get','name']],'text-font':['Noto Sans Bold'],'text-size':10,'text-offset':[0,1.5],'text-anchor':'top','text-optional':true,'text-max-width':7},
-    paint:{'text-color':c.road,'text-halo-color':c.halo,'text-halo-width':1.4}},
-   {id:'roadname',type:'symbol','source':'omt','source-layer':'transportation_name',minzoom:14,filter:cls(['primary','secondary','tertiary','minor','trunk']),
-    layout:{'symbol-placement':'line','text-field':['get','name'],'text-font':['Noto Sans Bold'],'text-size':['interpolate',['linear'],['zoom'],14,9,18,13],'text-transform':'uppercase','text-letter-spacing':.08,'text-max-angle':30},
     paint:{'text-color':c.road,'text-halo-color':c.halo,'text-halo-width':1.4}},
    {id:'area',type:'symbol','source':'omt','source-layer':'place',filter:cls(['suburb','neighbourhood','town','village','city']),
     layout:{'text-field':['get','name'],'text-font':['Noto Sans Bold'],'text-size':['interpolate',['linear'],['zoom'],10,11,15,17],'text-transform':'uppercase','text-letter-spacing':.2,'text-max-width':8},
@@ -154,7 +179,7 @@ function gtaStyle(night){
 }
 const ML=window.maplibregl;
 let TILT=ls.get('sq-3d',true);
-const map=new ML.Map({container:'map',style:gtaStyle(dark),center:[MELB[1],MELB[0]],zoom:15,pitch:TILT?55:0,maxPitch:65,attributionControl:{compact:true},dragRotate:true,pitchWithRotate:true,touchPitch:true});
+const map=new ML.Map({container:'map',style:gtaStyle(),center:[MELB[1],MELB[0]],zoom:15,pitch:TILT?55:0,maxPitch:65,attributionControl:{compact:true},dragRotate:true,pitchWithRotate:true,touchPitch:true});
 map.on('styleimagemissing',e=>{if(POIS[e.id]&&!map.hasImage(e.id))map.addImage(e.id,drawPoi(e.id),{pixelRatio:2})});
 applyTheme();applyUI();
 const go=(ll,z)=>map.flyTo({center:[ll[1],ll[0]],zoom:z,speed:1.4});
@@ -166,17 +191,24 @@ const addPin=(lat,lng,el,z)=>{el.style.zIndex=z||1;const m=new ML.Marker({elemen
 map.on('style.load',()=>{
  if(map.getSource('areas'))return;
  map.addSource('areas',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
- map.addLayer({id:'area-fill',type:'fill',source:'areas',paint:{'fill-color':'#b45cff','fill-opacity':.3}},'poi');
- map.addLayer({id:'area-line',type:'line',source:'areas',paint:{'line-color':'#b45cff','line-width':2,'line-opacity':.9}},'poi');
- map.addSource('hbld',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
- map.addLayer({id:'hbld',type:'fill-extrusion',source:'hbld',paint:{'fill-extrusion-color':'#ff5fa8','fill-extrusion-height':['+',['get','h'],1],'fill-extrusion-base':['get','b'],'fill-extrusion-opacity':1,'fill-extrusion-vertical-gradient':true}},'poi');
- if(hb)map.getSource('hbld').setData(bldFeature(hb.json));
+ map.addLayer({id:'area-fill',type:'fill',source:'areas',paint:{'fill-color':'#b45cff','fill-opacity':.3}},'roadname');
+ map.addLayer({id:'area-line',type:'line',source:'areas',paint:{'line-color':'#b45cff','line-width':2,'line-opacity':.9}},'roadname');
+ map.addSource('route',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
+ map.addLayer({id:'route-case',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#ffffff','line-width':['interpolate',['linear'],['zoom'],12,5,17,14]}},'roadname');
+ map.addLayer({id:'route',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#c45cff','line-width':['interpolate',['linear'],['zoom'],12,3,17,9]}},'roadname');
+ if(NAV.route)drawRoute();
+ map.addSource('pbld',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
+ map.addLayer({id:'pbld',type:'fill-extrusion',source:'pbld',paint:{'fill-extrusion-color':'#ffd23f','fill-extrusion-height':['+',['get','h'],.6],'fill-extrusion-base':['get','b'],'fill-extrusion-opacity':1,'fill-extrusion-vertical-gradient':true}},'poi');
  map.addSource('mbld',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
  map.addLayer({id:'mbld',type:'fill-extrusion',source:'mbld',paint:{'fill-extrusion-color':'#c46bff','fill-extrusion-height':['+',['get','h'],.8],'fill-extrusion-base':['get','b'],'fill-extrusion-opacity':1,'fill-extrusion-vertical-gradient':true}},'poi');
  mapReady=true;renderMap();purpleMap(!!inArea);
 });
+/* older places get their building filled in the first time it is on screen */
+const tried=new Set();
+map.on('moveend',()=>{if(!mapReady||map.getZoom()<14.5)return;const b=map.getBounds();
+ for(const p of D.places){if(p.bld||tried.has(p.id)||!hasLL(p)||!b.contains([p.lng,p.lat]))continue;tried.add(p.id);pickBuilding(p.lat,p.lng).then(x=>{if(x)patch('places',p.id,{bld:x});else tried.delete(p.id)})}});
 map.on('click',async e=>{
- if(!picking){if(selId){selId=null;render()}tapBuilding(e.point,e.lngLat);return}
+ if(!picking){if(selId){selId=null;render()}return}
  const who=picking;picking=null;$('pickHint').hidden=true;
  const lat=+e.lngLat.lat.toFixed(6),lng=+e.lngLat.lng.toFixed(6);
  const T=who==='place'?P:F;
@@ -201,57 +233,56 @@ async function pickBuilding(lat,lng){
  }catch(e){return null}
 }
 function bldFeature(json){try{const o=JSON.parse(json);return{type:'Feature',properties:{h:o.h,b:o.b},geometry:{type:'Polygon',coordinates:[o.r]}}}catch(e){return null}}
-/* tap a building: highlight it pink and show its name, or its address if it has none */
-let hb=null;
-function clearHB(){hb=null;$('bcard').hidden=true;if(mapReady)map.getSource('hbld')?.setData({type:'FeatureCollection',features:[]})}
-async function tapBuilding(pt,ll){
- if(!mapReady)return;
- // Only buildings actually drawn under the finger. When several overlap in 3D, the one nearest the
- // viewer (lowest on screen) wins, so a building hidden behind another can never be picked.
- const ringOf=g=>g.type==='Polygon'?g.coordinates[0]:g.type==='MultiPolygon'?g.coordinates[0][0]:null;
- const screenY=r=>{let y=-1e9;for(const [x,yy] of r){const p=map.project([x,yy]);if(p.y>y)y=p.y}return y};
- let f=null,ring=null;
- const hits=map.queryRenderedFeatures(pt,{layers:['bld']}).map(h=>({h,r:ringOf(h.geometry)})).filter(o=>o.r);
- if(hits.length){
-  const flatHit=hits.find(o=>inRing(ll.lng,ll.lat,o.r));            // finger is on its footprint (roof seen from above)
-  const pick=map.getPitch()<10&&flatHit?flatHit:hits.sort((a,b)=>screenY(b.r)-screenY(a.r))[0];
-  f=pick.h;ring=pick.r;
- }else if(map.getPitch()<10){                                         // flat map: the footprint under the finger
-  for(const g of map.querySourceFeatures('omt',{sourceLayer:'building'})){const r=ringOf(g.geometry);if(r&&inRing(ll.lng,ll.lat,r)){f=g;ring=r;break}}
- }
- if(!ring){clearHB();return}
- const json=JSON.stringify({r:ring.map(([x,y])=>[+x.toFixed(6),+y.toFixed(6)]),h:+(f.properties.render_height||6),b:+(f.properties.render_min_height||0)});
- let sx=0,sy=0;ring.forEach(([x,y])=>{sx+=x;sy+=y});const c=[sy/ring.length,sx/ring.length];
- hb={json,lat:c[0],lng:c[1],name:'',addr:''};const mine=hb;
- map.getSource('hbld').setData(bldFeature(json));
- // names and house numbers that sit inside this building's outline, from the map data itself
- const inside=l=>map.querySourceFeatures('omt',{sourceLayer:l}).filter(p=>p.geometry.type==='Point'&&inRing(p.geometry.coordinates[0],p.geometry.coordinates[1],ring));
- const pois=inside('poi').filter(p=>p.properties.name).sort((a,b)=>(a.properties.rank||99)-(b.properties.rank||99));
- const nums=[...new Set(inside('housenumber').map(p=>p.properties.housenumber).filter(Boolean))];
- const name=pois[0]?.properties.name||'';
- showBCard(name||(nums.length?nums.join(', '):'Looking up…'),name&&pois.length>1?'+ '+(pois.length-1)+' more inside':'');
- try{const r=await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=17&addressdetails=1&lat=${c[0].toFixed(6)}&lon=${c[1].toFixed(6)}`);const j=await r.json();if(hb!==mine)return;
-  const a=j.address||{},sub=a.suburb||a.town||a.city||'';
-  const num=nums.length?nums.join(', '):(j.osm_type==='way'&&j.category==='building'?a.house_number:'');
-  const street=[num,a.road].filter(Boolean).join(' ');
-  const more=pois.length>1?' · also '+pois.slice(1,3).map(p=>p.properties.name).join(', '):'';
-  hb.name=name||street||'Building';hb.addr=(name?[street,sub]:[sub]).filter(Boolean).join(', ')+more;showBCard(hb.name,hb.addr);
- }catch(e){if(hb===mine){hb.name=name||(nums.length?nums.join(', '):'Building');showBCard(hb.name,'')}}
-}
-function showBCard(t,sub){const b=$('bcard');b.hidden=false;
- b.innerHTML=`<button class="qx" data-do="closeb" aria-label="Close">×</button><b class="hud">${esc(t)}</b>${sub?`<span>${esc(sub)}</span>`:''}${role==='blaise'&&hb?`<div class="acts"><button class="btn" data-do="questhere">Make a quest here</button></div>`:''}`}
 async function setQuestSpot(lat,lng,place){F.lat=lat;F.lng=lng;F.place=place;F.bld=null;F.results=[];render();
  const b=await pickBuilding(lat,lng);if(F.lat===lat&&F.lng===lng){F.bld=b;renderMap()}}
+
+/* ---------- waypoint + live directions (OpenStreetMap routing) ---------- */
+let NAV=ls.get('sq-nav',{qid:null,mode:'foot'});NAV.route=null;NAV.at=0;NAV.from=null;NAV.busy=false;NAV.follow=true;
+const ARROW={left:'←','slight left':'↖','sharp left':'↙',right:'→','slight right':'↗','sharp right':'↘',straight:'↑',uturn:'↶'};
+function instr(st){if(!st)return{a:'⚑',t:'Arrive at the mission'};const m=st.maneuver,mod=m.modifier||'straight',on=st.name?' onto '+st.name:'';
+ if(m.type==='arrive')return{a:'⚑',t:'Arrive at the mission'};
+ if(m.type==='roundabout'||m.type==='rotary'||m.type==='roundabout turn')return{a:'⟳',t:'At the roundabout, take exit '+(m.exit||1)+on};
+ if(mod==='uturn')return{a:'↶',t:'Make a U-turn'+on};
+ if(mod==='straight')return{a:'↑',t:'Continue straight'+on};
+ const v=mod.startsWith('slight')?'Bear ':mod.startsWith('sharp')?'Turn sharp ':'Turn ';return{a:ARROW[mod]||'↑',t:v+mod.replace(/^(slight|sharp) /,'')+on}}
+const fmtTime=sec=>{const m=Math.max(1,Math.round(sec/60));return m<60?m+' min':Math.floor(m/60)+' h '+(m%60)+' min'};
+function navQuest(){return NAV.qid?openQ().find(q=>q.id===NAV.qid&&hasLL(q)):null}
+function startNav(qid){NAV.qid=qid;NAV.route=null;NAV.follow=true;const q=navQuest();if(q)NAV.mode=me&&km(me,[q.lat,q.lng])>1.5?'car':'foot';ls.set('sq-nav',{qid,mode:NAV.mode});
+ selId=null;if(!me)startLocate();navTick(true);render();toast('Waypoint set',q?q.title:'')}
+function endNav(msg){NAV.qid=null;NAV.route=null;ls.set('sq-nav',{qid:null,mode:NAV.mode});drawRoute();renderNav();if(msg)toast(msg,'')}
+async function navTick(force){
+ const q=navQuest();if(!q){if(NAV.qid)endNav();return}
+ if(!me){renderNav();return}
+ const d=km(me,[q.lat,q.lng])*1000;if(d<=AREA){endNav('You\'ve arrived');return}
+ const stale=!NAV.route||Date.now()-NAV.at>20000||(NAV.from&&km(me,NAV.from)>.04);
+ if((force||stale)&&!NAV.busy){NAV.busy=true;
+  try{const prof=NAV.mode==='car'?'routed-car':'routed-foot';
+   const r=await fetch(`https://routing.openstreetmap.de/${prof}/route/v1/driving/${me[1]},${me[0]};${q.lng},${q.lat}?overview=full&geometries=geojson&steps=true`);
+   const j=await r.json();if(j.routes?.[0]&&NAV.qid===q.id){NAV.route=j.routes[0];NAV.at=Date.now();NAV.from=me;drawRoute()}}
+  catch(e){toast('Directions unavailable','Check your connection')}NAV.busy=false}
+ if(NAV.follow&&screen==='home')map.easeTo({center:[me[1],me[0]],duration:600});
+ renderNav();
+}
+function drawRoute(){if(!mapReady)return;map.getSource('route')?.setData(NAV.route&&NAV.qid?{type:'Feature',properties:{},geometry:NAV.route.geometry}:{type:'FeatureCollection',features:[]})}
+function renderNav(){const el=$('navbar');const q=navQuest();document.body.classList.toggle('navving',!!q);
+ if(!q){el.hidden=true;return}el.hidden=false;
+ const r=NAV.route,steps=r?.legs?.[0]?.steps||[],nx=steps[1],ins=instr(nx);
+ const toNext=nx&&me?fmtDist(km(me,[nx.maneuver.location[1],nx.maneuver.location[0]])):'';
+ el.innerHTML=`<div class="nv-top"><span class="nv-a">${ins.a}</span><div><b class="hud">${r?esc(ins.t):'Finding a route…'}</b>${toNext?`<span>in ${toNext}</span>`:''}</div></div>
+ <div class="nv-bot"><span><b>${r?fmtDist(r.distance/1000):'–'}</b> · ${r?fmtTime(r.duration):'–'} to ${esc(q.title)}</span>
+ <span class="seg nv-mode"><button data-navmode="foot" aria-pressed="${NAV.mode==='foot'}">Walk</button><button data-navmode="car" aria-pressed="${NAV.mode==='car'}">Drive</button></span>
+ <button class="btn red nv-end" data-do="endnav">End</button></div>`}
+map.on('dragstart',()=>{NAV.follow=false});
+setInterval(()=>{if(NAV.qid)navTick()},15000);
 
 /* ---------- mission areas: 50 m circles; Angus's phone tracks when he's inside ---------- */
 const AREA=50,WARN=3.5;
 function circle(lat,lng,r){const pts=[],n=64,dy=r/111320,dx=r/(111320*Math.cos(lat*Math.PI/180));
  for(let i=0;i<=n;i++){const a=i/n*2*Math.PI;pts.push([lng+dx*Math.cos(a),lat+dy*Math.sin(a)])}
  return{type:'Feature',properties:{},geometry:{type:'Polygon',coordinates:[pts]}}}
-const DAYP={bg:'#a5afd9',res:'#9daad6',major:'#f4f5fb',minor:'#dde2f3',bld:'#8d99cb'},NIGHTP={bg:'#1d2240',res:'#222848',major:'#58639f',minor:'#3a4377',bld:'#2b3360'};
-const DAYU={bg:'#b4a2de',res:'#ab97da',major:'#fbf3ff',minor:'#eadcfb',bld:'#9a7fd6'},NIGHTU={bg:'#2a1d4a',res:'#311f55',major:'#7a56b8',minor:'#4d3584',bld:'#3d2a6b'};
-function purpleMap(on){if(!mapReady)return;const p=on?(dark?NIGHTU:DAYU):(dark?NIGHTP:DAYP);
- try{map.setPaintProperty('bg','background-color',p.bg);map.setPaintProperty('res','fill-color',p.res);map.setPaintProperty('major','line-color',p.major);map.setPaintProperty('minor','line-color',p.minor);map.setPaintProperty('bld','fill-extrusion-color',p.bld);
+function purpleMap(on){if(!mapReady)return;const c=pal(),t=on?.32:0,m=x=>mix(x,'#b45cff',t);
+ try{map.setPaintProperty('bg','background-color',m(c.bg));map.setPaintProperty('res','fill-color',m(c.res));map.setPaintProperty('com','fill-color',m(c.com));
+  map.setPaintProperty('major','line-color',m(c.major));map.setPaintProperty('minor','line-color',m(c.minor));map.setPaintProperty('bld','fill-extrusion-color',m(c.bld));
   map.setPaintProperty('area-fill','fill-opacity',on?.42:.3)}catch(e){}}
 function checkArea(){
  if(role!=='angus'||!me){if(inArea)setArea(null);return}
@@ -272,10 +303,10 @@ function startLocate(){
   const first=!me;me=[p.coords.latitude,p.coords.longitude];ls.set('sq-loc',true);
   if(!meMarker){const el=document.createElement('div');el.className='me';el.style.zIndex=5;meMarker=new ML.Marker({element:el}).setLngLat([me[1],me[0]]).addTo(map)}else meMarker.setLngLat([me[1],me[0]]);
   if(first&&!fitted)go(me,15);
-  renderCard();checkArea();shareLoc();
+  renderCard();checkArea();shareLoc();if(NAV.qid)navTick();
  },e=>{$('locate').classList.remove('on');toast('Location is off','Allow location for Side Quests in Settings')},{enableHighAccuracy:true,maximumAge:3000});
 }
-$('locate').onclick=()=>{if(me)go(me,16);else startLocate()};
+$('locate').onclick=()=>{NAV.follow=true;if(me)go(me,16);else startLocate()};
 function set3d(on){TILT=on;ls.set('sq-3d',on);map.easeTo({pitch:on?55:0,duration:700});$('tilt').textContent=on?'2D':'3D'}
 $('tilt').textContent=TILT?'2D':'3D';$('tilt').onclick=()=>set3d(!TILT);
 map.on('rotate',()=>{const b=map.getBearing();$('compass').style.setProperty('--b',(-b)+'deg');$('compass').classList.toggle('off',Math.abs(b)<1)});
@@ -311,10 +342,10 @@ const put=(c,o)=>Promise.resolve(store.put(c,o)).catch(err);
 const patch=(c,id,p)=>Promise.resolve(store.patch(c,id,p)).catch(err);
 const del=(c,id)=>Promise.resolve(store.del(c,id)).catch(err);
 function err(e){setSync('Couldn\'t save: '+(e&&e.message||'try again'))}
-function setSync(t){$('sync').innerHTML=`<span>${esc(t)}</span>${game?`<button id="invite">Invite ${role==='angus'?'Blaise':'Angus'}</button>`:''}`}
+function setSync(t){$('sync').innerHTML=`<span>${esc(t)}</span>${game?`<button id="invite">Invite ${esc(role==='angus'?NB():NA())}</button>`:''}`}
 
 async function connect(){
- if(!firebaseConfig){store=local;D={quests:[],orders:[],shop:[],places:[],presence:[],...ls.get('sq-local-'+game,{})};setSync('Test mode: saved on this phone only');onData();return}
+ if(!firebaseConfig){store=local;metaLoaded=true;D={quests:[],orders:[],shop:[],places:[],presence:[],meta:[],...ls.get('sq-local-'+game,{})};setSync('Test mode: saved on this phone only');onData();return}
  setSync('Connecting…');
  const V='10.12.2',base=`https://www.gstatic.com/firebasejs/${V}/`;
  const [{initializeApp},{getAuth,signInAnonymously},fs]=await Promise.all([import(base+'firebase-app.js'),import(base+'firebase-auth.js'),import(base+'firebase-firestore.js')]);
@@ -327,28 +358,31 @@ async function connect(){
   patch:(c,id,p)=>fs.updateDoc(fs.doc(col(c),id),p),
   del:(c,id)=>fs.deleteDoc(fs.doc(col(c),id))};
  const got=new Set();
- for(const c of ['quests','orders','shop','places','presence']){
-  fs.onSnapshot(col(c),snap=>{D[c]=snap.docs.map(d=>({...d.data(),id:d.id}));got.add(c);
-   if(got.size===5)setSync(snap.metadata.fromCache?'Offline: changes will sync later':'Synced with both phones');onData()},
+ for(const c of ['quests','orders','shop','places','presence','meta']){
+  fs.onSnapshot(col(c),snap=>{D[c]=snap.docs.map(d=>({...d.data(),id:d.id}));got.add(c);if(c==='meta'&&!snap.metadata.fromCache)metaLoaded=true;
+   if(got.size===6)setSync(snap.metadata.fromCache?'Offline: changes will sync later':'Synced with both phones');onData()},
    e=>setSync('Sync problem: '+(e&&e.message||'reopen the app')));
  }
 }
 
 /* ---------- reacting to the other phone ---------- */
 function onData(){
+ N=D.meta.find(x=>x.id==='names')||null;
+ $('rA').textContent="I'm "+NA();$('rB').textContent="I'm "+NB();
+ if(metaLoaded&&!N&&game)askNames();else if(N)$('names').hidden=true;
  const now={};D.quests.forEach(q=>now['q'+q.id]=q.status);D.orders.forEach(o=>now['o'+o.id]=o.status);
  if(prev){
   for(const q of D.quests){const was=prev['q'+q.id];if(was&&was!==q.status){
    if(q.status==='wasted'&&role==='angus')over('dead','Wasted',q.title+' · −'+money(pay(q)*FINE));
    if(q.status==='done'&&role==='blaise')toast('Mission passed',q.title);}}
   for(const o of D.orders){const was=prev['o'+o.id];
-   if(!was&&role==='blaise'&&o.createdAt>BOOT)toast('Angus bought a favour',o.title+' · '+money(o.cost));
+   if(!was&&role==='blaise'&&o.createdAt>BOOT)toast(NA()+' bought a favour',o.title+' · '+money(o.cost));
    if(was&&was!==o.status&&role==='angus'){if(o.status==='delivered')toast('Favour delivered',o.title);if(o.status==='declined')toast('Favour declined, refunded',o.title)}}
  }
  if(role==='angus'){const fresh=D.quests.filter(q=>q.status==='new'&&!seen.has(q.id));
   if(fresh.length){const q=fresh.sort((a,b)=>b.createdAt-a.createdAt)[0];toast('New quest',q.title+' · '+money(pay(q)));selId=q.id;fresh.forEach(f=>seen.add(f.id));ls.set('sq-seen',[...seen]);if(hasLL(q))go([q.lat,q.lng],15)}}
  const n=D.quests.filter(q=>q.status==='new').length;document.title=(role==='angus'&&n?`(${n}) `:'')+'Side Quests';
- prev=now;render();checkArea();
+ prev=now;render();checkArea();if(NAV.qid&&!navQuest())endNav();else if(NAV.qid&&role==='angus'&&!NAV.route)navTick(true);
 }
 
 /* ---------- rendering ---------- */
@@ -377,12 +411,13 @@ function renderMap(){
  pins.forEach(m=>m.remove());pins=[];
  const open=openQ();
  if(mapReady)map.getSource('areas')?.setData({type:'FeatureCollection',features:open.filter(hasLL).map(q=>circle(q.lat,q.lng,AREA))});
+ if(mapReady)map.getSource('pbld')?.setData({type:'FeatureCollection',features:D.places.filter(p=>p.bld).map(p=>bldFeature(p.bld)).filter(Boolean)});
  if(mapReady){const bl=open.filter(q=>q.bld).map(q=>bldFeature(q.bld));if(role==='blaise'&&screen==='home'&&(tab==='post'||tab==='slist')&&F.bld)bl.push(bldFeature(F.bld));map.getSource('mbld')?.setData({type:'FeatureCollection',features:bl.filter(Boolean)})}
  for(const p of D.places){if(!hasLL(p))continue;const el=document.createElement('div');el.className='cpin';el.innerHTML=`<span class="cb" style="--c:${(POIS[p.icon]||POIS['p-star'])[1]}">${pIcon(p.icon)}</span><span class="cn">${esc(p.name)}</span>`;
   el.addEventListener('click',e=>{e.stopPropagation();toast('Saved place',p.name)});const m=new ML.Marker({element:el,anchor:'center'}).setLngLat([p.lng,p.lat]).addTo(map);pins.push(m)}
  if(screen==='places'&&P.lat!=null){const el=document.createElement('div');el.className='cpin draft';el.innerHTML=`<span class="cb" style="--c:${POIS[P.icon][1]}">${pIcon(P.icon)}</span><span class="cn">${esc(P.name||'New place')}</span>`;el.style.zIndex=6;pins.push(new ML.Marker({element:el,anchor:'center'}).setLngLat([P.lng,P.lat]).addTo(map))}
  for(const q of open){if(!hasLL(q))continue;
-  addPin(q.lat,q.lng,pinEl(q,(q.id===selId?'sel ':'')+(q.status==='active'?'act':''),()=>{selId=q.id;clearHB();render()}),q.id===selId?3:1);
+  addPin(q.lat,q.lng,pinEl(q,(q.id===selId?'sel ':'')+(q.status==='active'?'act':''),()=>{selId=q.id;render()}),q.id===selId?3:1);
  }
  if(role==='blaise'&&screen==='home'&&(tab==='post'||tab==='slist')&&F.lat!=null)addPin(F.lat,F.lng,pinEl({cat:F.pick?F.cat:F.lc},'draft'),4);
  if(!fitted&&open.some(hasLL)){fitted=true;const pts=open.filter(hasLL).map(q=>[q.lng,q.lat]);if(me)pts.push([me[1],me[0]]);
@@ -394,14 +429,14 @@ function renderCard(){
  const d=me&&hasLL(s)?`<span class="dist">${fmtDist(km(me,[s.lat,s.lng]))}</span>`:'';
  const dir=hasLL(s)?`<a href="https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lng}" target="_blank" rel="noopener">Directions</a>`:'';
  const list=s.items?.length?`<button class="btn ghost listbtn" data-sheet="${esc(s.id)}">🛒 Shopping list · ${s.items.filter(i=>i.done).length}/${s.items.length}</button>`:'';
- $('qcard').innerHTML=`<div class="qcard"><button class="qx" data-do="closecard" aria-label="Close">×</button>${s.status==='new'?'<span class="tag hud">New quest</span>':''}<div class="qhead"><div class="ini hud">B</div><p class="qt hud">${esc(s.title)}</p></div>
-  <p class="qa"><span>+${money(pay(s))}</span> <span class="xpt">+${xpOf(s)} XP</span> · Blaise will appreciate this</p>${s.note?`<p class="qn">${esc(s.note)}</p>`:''}
-  <div class="qp">${d}<span>${esc(s.place||'Anywhere')} · ${esc(s.when||'Whenever')}</span>${dir}</div>${list}</div>`;
+ $('qcard').innerHTML=`<div class="qcard"><button class="qx" data-do="closecard" aria-label="Close">×</button>${s.status==='new'?'<span class="tag hud">New quest</span>':''}<div class="qhead"><div class="ini hud">${esc(NB().slice(0,1))}</div><p class="qt hud">${esc(s.title)}</p></div>
+  <p class="qa"><span>+${money(pay(s))}</span> <span class="xpt">+${xpOf(s)} XP</span> · ${esc(NB())} will appreciate this</p>${s.note?`<p class="qn">${esc(s.note)}</p>`:''}
+  <div class="qp">${d}<span>${esc(s.place||'Anywhere')} · ${esc(s.when||'Whenever')}</span>${dir}</div>${list}${role==='angus'&&hasLL(s)?`<button class="btn wpbtn" data-nav="${esc(s.id)}">${NAV.qid===s.id?'Waypoint set':'Set waypoint'}</button>`:''}</div>`;
 }
 
 function vLog(open,fin){
  return `<h2 class="hud">Quest log</h2><p class="sub">Accept a quest, do it, then mark it passed to get paid. A wasted quest costs you a quarter of its pay.</p>
- <div class="list">${open.length?open.map(q=>qItem(q,q.status==='new'?`<button class="btn" data-do="accept">Accept quest</button>`:`<button class="btn cashb" data-do="pass">Mission passed</button>`)).join(''):none('No active quests. Enjoy the free roam.')}</div>
+ <div class="list">${open.length?open.map(q=>qItem(q,(hasLL(q)?`<button class="btn ghost" data-nav="${esc(q.id)}">${NAV.qid===q.id?'Waypoint set':'Waypoint'}</button>`:'')+(q.status==='new'?`<button class="btn" data-do="accept">Accept quest</button>`:`<button class="btn cashb" data-do="pass">Mission passed</button>`))).join(''):none('No active quests. Enjoy the free roam.')}</div>
  <h3 class="hud">Finished</h3><div class="list">${fin.length?fin.map(q=>qItem(q,'')).join(''):none('Nothing finished yet.')}</div>`;
 }
 const allShop=()=>SHOP.map(([cat,title,cost,lv],i)=>({id:'s'+i,cat,title,cost,lv})).concat(D.shop.map(s=>({...s,custom:true})));
@@ -409,11 +444,11 @@ function shopCards(items,L){
  return items.map(it=>{const lv=it.lv||1,locked=L.lvl<lv,poor=L.bal<it.cost;
   const btn=locked?`<button class="btn ghost" disabled>🔒 Unlocks at level ${lv}</button>`:`<button class="btn cashb" data-do="buy" ${poor?'disabled':''}>${poor?'Need '+money(it.cost-L.bal)+' more':'Buy'}</button>`;
   return `<div class="item${locked?' locked':''}" data-shop="${esc(it.id)}"><div class="ico">${icon(it.cat)}</div><div><p class="it hud">${esc(it.title)}</p>
-  <p class="meta">${lv>1?'Level '+lv+(it.custom?' · ':''):''}${it.custom?'Added by Blaise':''}</p><div class="acts">${btn}</div></div><span class="price">${money(it.cost)}</span></div>`}).join('');
+  <p class="meta">${lv>1?'Level '+lv+(it.custom?' · ':''):''}${it.custom?'Added by '+esc(NB()):''}</p><div class="acts">${btn}</div></div><span class="price">${money(it.cost)}</span></div>`}).join('');
 }
 function vShop(L){
  const items=allShop();
- let h=`<h2 class="hud">Rewards shop</h2><p class="sub">Spend what you've earned on favours from Blaise. She delivers them and marks them done.</p>
+ let h=`<h2 class="hud">Rewards shop</h2><p class="sub">Spend what you've earned on favours from ${esc(NB())}. They deliver them and marks them done.</p>
  <div class="lvcard"><b class="hud">Level ${L.lvl} · ${L.rank}</b><div class="xpbar big"><i style="width:${L.pct}%"></i></div><span>${L.nxt?`${L.xp} / ${L.nxt} XP · ${L.nxt-L.xp} XP to level ${L.lvl+1}`:`${L.xp} XP · max level`}</span></div>
  <div class="ledger"><div><b class="price">${money(L.bal)}</b><span>to spend</span></div><div><b>${money(L.earned)}</b><span>earned</span></div><div><b>${money(L.spent+L.fines)}</b><span>spent and fined</span></div></div>`;
  for(const [k,n] of RCATS){
@@ -422,19 +457,19 @@ function vShop(L){
   h+=`<div class="list">${shopCards(items.filter(i=>i.cat===k).sort((a,b)=>(a.lv||1)-(b.lv||1)||a.cost-b.cost),L)}</div>`;
  }
  h+=`<h3 class="hud">Request a custom favour</h3><form class="box" id="customForm"><div><label for="cT">What do you want?</label><input type="text" id="cT" maxlength="70" required placeholder="Watch the footy with me, no complaints"></div>
- <div><label for="cC">What you'll pay</label><div class="money"><input type="number" id="cC" min="1" max="5000" inputmode="numeric" required placeholder="40"></div><p class="hint">Blaise can turn it down, and you'll get the cash back.</p></div>
+ <div><label for="cC">What you'll pay</label><div class="money"><input type="number" id="cC" min="1" max="5000" inputmode="numeric" required placeholder="40"></div><p class="hint">${esc(NB())} can turn it down, and you'll get the cash back.</p></div>
  <div><button class="btn cashb" type="submit">Send request</button></div></form>`;
  return h;
 }
 function vOrders(){
  const os=[...D.orders].sort((a,b)=>b.createdAt-a.createdAt);
- return `<h2 class="hud">My favours</h2><p class="sub">Favours you've bought. Blaise marks them delivered.</p><div class="list">${os.length?os.map(o=>oItem(o,'')).join(''):none('Nothing bought yet. Do some quests, then hit the shop.')}</div>`;
+ return `<h2 class="hud">My favours</h2><p class="sub">Favours you've bought. ${esc(NB())} marks them delivered.</p><div class="list">${os.length?os.map(o=>oItem(o,'')).join(''):none('Nothing bought yet. Do some quests, then hit the shop.')}</div>`;
 }
 function vPlaces(){
  const res=P.results.length?`<div class="results">${P.results.map((r,i)=>`<button type="button" data-pres="${i}">${esc(r.name)}</button>`).join('')}</div>`:'';
- return `<h2 class="hud">Places</h2><p class="sub">Pin your own spots to the map: home, her work, your favourite café. You both see them, and Blaise can use them for quests.</p>
+ return `<h2 class="hud">Places</h2><p class="sub">Pin your own spots to the map: home, her work, your favourite café. You both see them, and ${esc(NB())} can use them for quests.</p>
  <form class="box" id="pform" autocomplete="off">
-  <div><label for="pN">Name</label><input type="text" id="pN" maxlength="40" required placeholder="Blaise's work" value="${esc(P.name)}"></div>
+  <div><label for="pN">Name</label><input type="text" id="pN" maxlength="40" required placeholder="Work" value="${esc(P.name)}"></div>
   <div><span class="lbl">Icon</span><div class="chips iconpick">${PLACE_ICONS.map(k=>`<button type="button" class="chip" data-pi="${k}" aria-pressed="${P.icon===k}" aria-label="${k.slice(2)}">${pIcon(k)}</button>`).join('')}</div></div>
   <div><label for="pQ">Location</label>
   ${P.lat==null?`<div class="where"><input type="search" id="pQ" maxlength="80" placeholder="Search an address" value="${esc(P.q)}" enterkeyhint="search"><button type="button" class="btn ghost" data-do="pfind">Find</button></div>
@@ -453,25 +488,25 @@ function locBlock(){
 /* Shopping list: Blaise types every item herself; it goes to Angus as one shopping quest with a checklist */
 const slPay=()=>Math.max(15,10+S.items.length*2);
 function vSList(){
- return `<h2 class="hud">Shopping list</h2><p class="sub">Add each item, then send it as one shopping quest. Angus gets a checklist, and it pops up when he walks into the shop's mission area.</p>
+ return `<h2 class="hud">Shopping list</h2><p class="sub">Add each item, then send it as one shopping quest. ${esc(NA())} gets a checklist, and it pops up when he walks into the shop's mission area.</p>
  <form class="box" id="sform" autocomplete="off">
   <div><label for="sT">List name</label><input type="text" id="sT" maxlength="50" placeholder="Big shop" value="${esc(S.title)}"></div>
   <div><label for="sI">Items</label><div class="where"><input type="text" id="sI" maxlength="60" placeholder="Oat milk (the barista one)" enterkeyhint="done"><button type="button" class="btn ghost" data-do="sadd">Add</button></div>
    <ul class="slist">${S.items.map((t,i)=>`<li><span>${esc(t)}</span><button type="button" data-sdel="${i}" aria-label="Remove ${esc(t)}">×</button></li>`).join('')}</ul>
    ${S.items.length?`<p class="hint">${S.items.length} item${S.items.length>1?'s':''}</p>`:'<p class="hint">No items yet.</p>'}</div>
-  <div><label for="sN">Note for Angus</label><textarea id="sN" maxlength="200" placeholder="Check the use-by dates">${esc(S.note)}</textarea></div>
+  <div><label for="sN">Note for ${esc(NA())}</label><textarea id="sN" maxlength="200" placeholder="Check the use-by dates">${esc(S.note)}</textarea></div>
   <div><label for="fQ">Which shop</label>${locBlock()}<p class="hint">Optional, but the list only pops up automatically if the quest has a location.</p></div>
   <div><label for="sM">Pay</label><div class="money"><input type="number" id="sM" min="1" max="2000" inputmode="numeric" value="${esc(S.pay||slPay())}"></div><p class="hint">Suggested ${money(slPay())} for ${S.items.length} item${S.items.length===1?'':'s'}.</p></div>
-  <div><button class="btn" type="submit" ${S.items.length?'':'disabled'}>Send list to Angus</button></div></form>`;
+  <div><button class="btn" type="submit" ${S.items.length?'':'disabled'}>Send list to ${esc(NA())}</button></div></form>`;
 }
 function vPost(){
  const lib=LIB.filter(l=>l[0]===F.lc);
- return `<h2 class="hud">Post a quest for Angus</h2><p class="sub">Pick one from the list or write your own. Pay is roughly what you'd pay someone to do it.</p>
+ return `<h2 class="hud">Post a quest for ${esc(NA())}</h2><p class="sub">Pick one from the list or write your own. Pay is roughly what you'd pay someone to do it.</p>
  <div class="chips" style="margin-bottom:12px">${QCATS.map(([k,n])=>`<button class="chip" data-lc="${k}" aria-pressed="${F.lc===k}">${icon(k)}${n}</button>`).join('')}</div>
  <div class="lib">${lib.map(([c,t,p])=>`<button data-lib="${esc(t)}" aria-pressed="${F.pick===t}"><span>${esc(t)}</span><span class="price">${money(p)}</span></button>`).join('')}<button data-lib="" aria-pressed="${F.pick===''}"><span>Write your own…</span><span class="price">$?</span></button></div>
  <form class="box" id="qform" autocomplete="off">
   <div><label for="fT">Quest</label><input type="text" id="fT" maxlength="60" required placeholder="Bring her coffee" value="${esc(F.title)}"></div>
-  <div><label for="fN">Note for Angus</label><textarea id="fN" maxlength="200" placeholder="Iced americano please. I'm so tired">${esc(F.note)}</textarea></div>
+  <div><label for="fN">Note for ${esc(NA())}</label><textarea id="fN" maxlength="200" placeholder="Iced americano please. I'm so tired">${esc(F.note)}</textarea></div>
   <div><label for="fQ">Where</label>
    ${locBlock()}${F.lat==null?'<p class="hint">Optional. Leave it empty for jobs at home.</p>':''}
   </div>
@@ -485,30 +520,30 @@ function vMine(open,fin){
 }
 function vDeliver(){
  const os=[...D.orders].sort((a,b)=>(a.status==='pending'?0:1)-(b.status==='pending'?0:1)||b.createdAt-a.createdAt);
- return `<h2 class="hud">Favours to deliver</h2><p class="sub">Things Angus has paid for. Decline one to refund him.</p><div class="list">${os.length?os.map(o=>oItem(o,o.status==='pending'?`<button class="btn cashb" data-do="deliver">Delivered</button><button class="btn ghost" data-do="decline">Decline</button>`:'')).join(''):none('Nothing owed. For now.')}</div>`;
+ return `<h2 class="hud">Favours to deliver</h2><p class="sub">Things ${esc(NA())} has paid for. Decline one to refund him.</p><div class="list">${os.length?os.map(o=>oItem(o,o.status==='pending'?`<button class="btn cashb" data-do="deliver">Delivered</button><button class="btn ghost" data-do="decline">Decline</button>`:'')).join(''):none('Nothing owed. For now.')}</div>`;
 }
 function vRewards(L){
- return `<h2 class="hud">Shop items</h2><p class="sub">Add your own rewards for Angus to save up for. He has ${money(L.bal)} right now.</p>
+ return `<h2 class="hud">Shop items</h2><p class="sub">Add your own rewards for ${esc(NA())} to save up for. He has ${money(L.bal)} right now.</p>
  <form class="box" id="rform"><div><span class="lbl">Section</span><div class="chips">${RCATS.map(([k,n])=>`<button type="button" class="chip" data-rc="${k}" aria-pressed="${R.cat===k}">${icon(k)}${n}</button>`).join('')}</div></div>
  <div class="row2"><div><label for="rT">Reward</label><input type="text" id="rT" maxlength="70" required placeholder="Movie night, my treat" value="${esc(R.title)}"></div>
  <div><label for="rC">Price</label><div class="money"><input type="number" id="rC" min="1" max="5000" inputmode="numeric" required placeholder="35" value="${esc(R.cost)}"></div></div></div>
- <div><span class="lbl">Unlocks at level</span><div class="chips">${[1,2,3,4,5,6,7,8,9,10].map(n=>`<button type="button" class="chip" data-rl="${n}" aria-pressed="${R.lv===n}">${n}</button>`).join('')}</div><p class="hint">Angus is level ${L.lvl} right now.</p></div>
+ <div><span class="lbl">Unlocks at level</span><div class="chips">${[1,2,3,4,5,6,7,8,9,10].map(n=>`<button type="button" class="chip" data-rl="${n}" aria-pressed="${R.lv===n}">${n}</button>`).join('')}</div><p class="hint">${esc(NA())} is level ${L.lvl} right now.</p></div>
  <div><button class="btn" type="submit">Add to shop</button></div></form>
  <h3 class="hud">Your added rewards</h3><div class="list">${D.shop.length?D.shop.map(s=>`<div class="item" data-k="shop" data-id="${esc(s.id)}"><div class="ico">${icon(s.cat)}</div><div><p class="it hud">${esc(s.title)}</p><p class="meta">Level ${s.lv||1}</p><div class="acts"><button class="btn ghost" data-do="del">Remove</button></div></div><span class="price">${money(s.cost)}</span></div>`).join(''):none('None yet. The built-in shop has '+SHOP.length+' rewards.')}</div>`;
 }
 
 function angusWhere(){
  const p=D.presence.find(x=>x.id==='angus');
- if(!p||!p.addr)return `<div class="whereis"><b class="hud">Where's Angus</b><span>No location shared yet. It updates while he has the app open.</span></div>`;
- return `<div class="whereis"><b class="hud">Where's Angus</b><span>Near ${esc(p.addr)} · ${ago(p.at)}</span></div>`;
+ if(!p||!p.addr)return `<div class="whereis"><b class="hud">Where's ${esc(NA())}</b><span>No location shared yet. It updates while he has the app open.</span></div>`;
+ return `<div class="whereis"><b class="hud">Where's ${esc(NA())}</b><span>Near ${esc(p.addr)} · ${ago(p.at)}</span></div>`;
 }
 function vList(open,fin,L){
  const pend=D.orders.filter(o=>o.status==='pending');
- const qa=role==='angus'?q=>q.status==='new'?`<button class="btn" data-do="accept">Accept quest</button>`:`<button class="btn cashb" data-do="pass">Mission passed</button>`
+ const qa=role==='angus'?q=>(hasLL(q)?`<button class="btn ghost" data-nav="${esc(q.id)}">${NAV.qid===q.id?'Waypoint set':'Waypoint'}</button>`:'')+(q.status==='new'?`<button class="btn" data-do="accept">Accept quest</button>`:`<button class="btn cashb" data-do="pass">Mission passed</button>`)
   :q=>`<button class="btn red" data-do="waste">Wasted</button><button class="btn ghost" data-do="del">Cancel</button>`;
  return `<h2 class="hud">Everything</h2><p class="sub">All quests, favours and places in one list.</p>
  ${role==='blaise'?angusWhere():''}
- <div class="ledger"><div><b class="price">${money(L.bal)}</b><span>Angus's cash</span></div><div><b>Lvl ${L.lvl}</b><span>${esc(L.rank)}</span></div><div><b>${open.length}</b><span>open quests</span></div></div>
+ <div class="ledger"><div><b class="price">${money(L.bal)}</b><span>${esc(NA())}'s cash</span></div><div><b>Lvl ${L.lvl}</b><span>${esc(L.rank)}</span></div><div><b>${open.length}</b><span>open quests</span></div></div>
  <h3 class="hud">Open quests</h3><div class="list">${open.length?open.map(q=>qItem(q,qa(q))).join(''):none('No open quests.')}</div>
  <h3 class="hud">Favours owed</h3><div class="list">${pend.length?pend.map(o=>oItem(o,role==='blaise'?`<button class="btn cashb" data-do="deliver">Delivered</button><button class="btn ghost" data-do="decline">Decline</button>`:'')).join(''):none('Nothing owed.')}</div>
  <h3 class="hud">Places</h3><div class="list">${D.places.length?D.places.map(p=>`<div class="item"><div class="ico">${pIcon(p.icon)}</div><div><p class="it hud">${esc(p.name)}</p></div><span></span></div>`).join(''):none('No saved places.')}</div>
@@ -521,7 +556,10 @@ function vSettings(){
   <div class="srow"><span class="lbl">Theme</span>
    <div class="seg" role="group" aria-label="Theme"><button data-theme-pick="light" aria-pressed="${!THEME.follow&&THEME.mode==='light'}" ${THEME.follow?'disabled':''}>☀️ Light</button><button data-theme-pick="dark" aria-pressed="${!THEME.follow&&THEME.mode==='dark'}" ${THEME.follow?'disabled':''}>🌙 Dark</button></div>
    <label class="tick"><input type="checkbox" id="followDev" ${THEME.follow?'checked':''}> Follow device setting</label></div>
-  ${role==='angus'?`<div class="srow"><span class="lbl">Location sharing</span><label class="tick"><input type="checkbox" id="shareLoc" ${SHARE?'checked':''}> Show Blaise my rough location (street and suburb, never the exact spot)</label><p class="hint">Only updates while the app is open.</p></div>`:''}
+  ${role==='angus'?`<div class="srow"><span class="lbl">Location sharing</span><label class="tick"><input type="checkbox" id="shareLoc" ${SHARE?'checked':''}> Show ${esc(NB())} my rough location (street and suburb, never the exact spot)</label><p class="hint">Only updates while the app is open.</p></div>`:''}
+  <div class="srow"><span class="lbl">Map style</span>
+   <div class="seg seg3" role="group" aria-label="Map style">${[['vi','Default'],['sa','San Andreas'],['v','GTA 5']].map(([k,n])=>`<button data-mapstyle="${k}" aria-pressed="${MAPSTYLE===k}">${n}</button>`).join('')}</div>
+   <p class="hint">Default follows light and dark mode. San Andreas and GTA 5 look the same in both.</p></div>
   <div class="srow"><span class="lbl">3D buildings</span>
    <div class="seg" role="group" aria-label="Buildings"><button data-see="0" aria-pressed="${!SEE}">Solid</button><button data-see="1" aria-pressed="${SEE}">See-through</button></div>
    <p class="hint">See-through lets you spot streets and pins behind tall buildings.</p></div>
@@ -542,7 +580,7 @@ function render(force){
  document.body.dataset.view=screen;
  document.querySelectorAll('[data-screen]').forEach(b=>b.setAttribute('aria-current',b.dataset.screen===screen?'page':'false'));
  const badge=D.quests.filter(q=>q.status==='new').length;$('homeBadge').textContent=role==='angus'&&badge?badge:'';
- const aw=D.presence.find(x=>x.id==='angus');$('angusLoc').hidden=!(role==='blaise'&&aw&&aw.addr&&screen==='home');if(aw&&aw.addr)$('angusLoc').textContent='Angus · near '+aw.addr+' · '+ago(aw.at);
+ const aw=D.presence.find(x=>x.id==='angus');$('angusLoc').hidden=!(role==='blaise'&&aw&&aw.addr&&screen==='home');if(aw&&aw.addr)$('angusLoc').textContent=NA()+' · near '+aw.addr+' · '+ago(aw.at);
  if(screen==='home'||screen==='places')requestAnimationFrame(()=>map.resize());
  renderMap();renderCard();renderTabs();if(sheetId)renderSheet();
  if(!force&&TYPING.includes(document.activeElement?.id))return; // don't wipe a form mid-typing
@@ -553,6 +591,7 @@ function render(force){
 
 /* ---------- events ---------- */
 function setRole(r){role=r;ls.set('sq-role',r);$('rA').setAttribute('aria-pressed',r==='angus');$('rB').setAttribute('aria-pressed',r==='blaise');tab=null;setSync($('sync').textContent.replace(/Invite \w+$/,''));render()}
+document.getElementById('map').classList.toggle('night',MAPSTYLE==='v'||(MAPSTYLE==='vi'&&dark));
 $('rA').onclick=()=>setRole('angus');$('rB').onclick=()=>setRole('blaise');
 function pgrab(){if(!$('pN'))return;P.name=$('pN').value;if($('pQ'))P.q=$('pQ').value}
 function sgrab(){if(!$('sT'))return;S.title=$('sT').value;S.note=$('sN').value;S.pay=$('sM').value}
@@ -563,11 +602,14 @@ async function doFind(){grab();const q=F.q.trim();if(!q)return;toast('Searching�
 
 document.addEventListener('click',async e=>{
  if(e.target.closest('#invite')){const link=inviteLink();
-  try{if(navigator.share)await navigator.share({title:'Side Quests',text:'Join my Side Quests game',url:link});else{await navigator.clipboard.writeText(link);toast('Invite link copied','Send it to '+(role==='angus'?'Blaise':'Angus'))}}catch(x){}return}
+  try{if(navigator.share)await navigator.share({title:'Side Quests',text:'Join my Side Quests game',url:link});else{await navigator.clipboard.writeText(link);toast('Invite link copied','Send it to '+(role==='angus'?NB():NA()))}}catch(x){}return}
  const sc=e.target.closest('button[data-screen]');if(sc){grab();pgrab();sgrab();screen=sc.dataset.screen;picking=null;$('pickHint').hidden=true;render();window.scrollTo({top:0});return}
  if(e.target.closest('#invite2')){$('invite')?.click();return}
+ const ms=e.target.closest('[data-mapstyle]');if(ms){MAPSTYLE=ms.dataset.mapstyle;ls.set('sq-mapstyle',MAPSTYLE);document.getElementById('map').classList.toggle('night',MAPSTYLE==='v'||(MAPSTYLE==='vi'&&dark));restyle();render();return}
  const se=e.target.closest('[data-see]');if(se){SEE=se.dataset.see==='1';ls.set('sq-see',SEE);if(mapReady)map.setPaintProperty('bld','fill-extrusion-opacity',SEE?.45:1);render();return}
  const tp=e.target.closest('[data-theme-pick]');if(tp){THEME={follow:false,mode:tp.dataset.themePick};ls.set('sq-theme',THEME);applyTheme();render();return}
+ const nv=e.target.closest('[data-nav]');if(nv){if(NAV.qid===nv.dataset.nav)endNav('Waypoint cleared');else{screen='home';startNav(nv.dataset.nav);window.scrollTo({top:0,behavior:'smooth'})}return}
+ const nm=e.target.closest('[data-navmode]');if(nm){NAV.mode=nm.dataset.navmode;ls.set('sq-nav',{qid:NAV.qid,mode:NAV.mode});NAV.route=null;navTick(true);return}
  const sh=e.target.closest('[data-sheet]');if(sh){openSheet(sh.dataset.sheet);return}
  const sd=e.target.closest('[data-sdel]');if(sd){sgrab();S.items.splice(+sd.dataset.sdel,1);render();return}
  const t=e.target.closest('[data-tab]');if(t){grab();pgrab();sgrab();tab=t.dataset.tab;picking=null;$('pickHint').hidden=true;render();return}
@@ -584,14 +626,13 @@ document.addEventListener('click',async e=>{
  const rl=e.target.closest('[data-rl]');if(rl){R.title=$('rT').value;R.cost=$('rC').value;R.lv=+rl.dataset.rl;render();return}
  const b=e.target.closest('[data-do]');if(!b)return;const d=b.dataset.do;
  if(d==='closecard'){selId=null;render();return}
- if(d==='closeb'){clearHB();return}
- if(d==='questhere'&&hb){const h=hb;screen='home';tab='post';F.lat=+h.lat.toFixed(6);F.lng=+h.lng.toFixed(6);F.place=h.name+(h.addr?', '+h.addr:'');F.bld=h.json;F.results=[];clearHB();render();window.scrollTo({top:document.getElementById('view').offsetTop-60,behavior:'smooth'});return}
+ if(d==='endnav'){endNav('Navigation ended');return}
  if(d==='sadd'){addItem();return}
- if(d==='restart'){confirmBox('Restart progress?','This deletes every quest and favour and resets cash and XP to zero for both of you. It can\'t be undone.','Restart',restart);return}
+ if(d==='restart'){confirmBox('Restart progress?','This deletes every quest and favour and resets cash and XP to zero for both of you. It can\'t be undone.','Restart',()=>restart($('keepNames').checked),`<label class="tick"><input type="checkbox" id="keepNames" checked> Keep the names ${esc(NA())} and ${esc(NB())}</label>`);return}
  if(d==='spice'){spicy=!spicy;ls.set('sq-spicy',spicy);render();return}
  if(d==='find'){doFind();return}
  if(d==='droppin'){grab();picking='quest';$('pickHint').hidden=false;window.scrollTo({top:0,behavior:'smooth'});return}
- if(d==='here'){grab();navigator.geolocation?.getCurrentPosition(async p=>{const la=+p.coords.latitude.toFixed(6),ln=+p.coords.longitude.toFixed(6);go([la,ln],16);setQuestSpot(la,ln,'Where Blaise is');const n=await reverse(la,ln);if(n&&F.lat===la){F.place=n;render()}},()=>toast('Location is off','Allow location for Side Quests in Settings'));return}
+ if(d==='here'){grab();navigator.geolocation?.getCurrentPosition(async p=>{const la=+p.coords.latitude.toFixed(6),ln=+p.coords.longitude.toFixed(6);go([la,ln],16);setQuestSpot(la,ln,'Current location');const n=await reverse(la,ln);if(n&&F.lat===la){F.place=n;render()}},()=>toast('Location is off','Allow location for Side Quests in Settings'));return}
  if(d==='pfind'){pgrab();const q=P.q.trim();if(!q)return;toast('Searching…',q);try{P.results=await search(q);if(!P.results.length)toast('Nothing found','Try a street name or suburb')}catch(x){toast('Search failed','Check your connection')}render();return}
  if(d==='pdrop'){pgrab();picking='place';$('pickHint').hidden=false;window.scrollTo({top:0,behavior:'smooth'});return}
  if(d==='phere'){pgrab();if(me){P.lat=+me[0].toFixed(6);P.lng=+me[1].toFixed(6);go(me,16);render()}else navigator.geolocation?.getCurrentPosition(p=>{P.lat=+p.coords.latitude.toFixed(6);P.lng=+p.coords.longitude.toFixed(6);go([P.lat,P.lng],16);render()},()=>toast('Location is off','Allow location for Side Quests in Settings'));return}
@@ -612,13 +653,13 @@ document.addEventListener('submit',e=>{e.preventDefault();const f=e.target;
  if(f.id==='qform'){grab();const title=F.title.trim(),p=Math.round(+F.pay);if(!title||!(p>0))return;
   const q={id:uid('q'),title,note:F.note.trim(),place:F.lat!=null?F.place:'',cat:F.pick?F.cat:F.lc,when:F.when,pay:p,status:'new',createdAt:Date.now()};
   if(F.lat!=null){q.lat=F.lat;q.lng=F.lng;if(F.bld)q.bld=F.bld}
-  put('quests',q);F={...F,pick:null,title:'',note:'',place:'',lat:null,lng:null,bld:null,q:'',results:[],pay:''};document.activeElement.blur();toast('Quest sent','Angus will see it on his map');render()}
+  put('quests',q);F={...F,pick:null,title:'',note:'',place:'',lat:null,lng:null,bld:null,q:'',results:[],pay:''};document.activeElement.blur();toast('Quest sent',NA()+' will see it on his map');render()}
  if(f.id==='sform'){sgrab();if(!S.items.length)return;const p=Math.round(+(S.pay||slPay()));
   const q={id:uid('q'),title:S.title.trim()||'Shopping run',note:S.note.trim(),place:F.lat!=null?F.place:'',cat:'shop',when:'Today',pay:p>0?p:slPay(),items:S.items.map(t=>({t,done:false})),status:'new',createdAt:Date.now()};
   if(F.lat!=null){q.lat=F.lat;q.lng=F.lng;if(F.bld)q.bld=F.bld}
-  put('quests',q);S={title:'',items:[],note:'',pay:''};F={...F,lat:null,lng:null,bld:null,place:'',q:'',results:[]};document.activeElement.blur();toast('List sent',q.items.length+' items for Angus');render()}
+  put('quests',q);S={title:'',items:[],note:'',pay:''};F={...F,lat:null,lng:null,bld:null,place:'',q:'',results:[]};document.activeElement.blur();toast('List sent',q.items.length+' items for '+NA());render()}
  if(f.id==='pform'){pgrab();const name=P.name.trim();if(!name)return;if(P.lat==null){toast('Pick a location','Search, tap the map or use where you are');return}
-  put('places',{id:uid('p'),name,icon:P.icon,lat:P.lat,lng:P.lng,createdAt:Date.now()});P={name:'',icon:P.icon,lat:null,lng:null,q:'',results:[]};document.activeElement.blur();toast('Place saved',name);render()}
+  const pid=uid('p'),pl={id:pid,name,icon:P.icon,lat:P.lat,lng:P.lng,createdAt:Date.now()};put('places',pl);pickBuilding(pl.lat,pl.lng).then(b=>{if(b)patch('places',pid,{bld:b})});P={name:'',icon:P.icon,lat:null,lng:null,q:'',results:[]};document.activeElement.blur();toast('Place saved',name);render()}
  if(f.id==='rform'){const title=$('rT').value.trim(),c=Math.round(+$('rC').value);if(!title||!(c>0))return;
   put('shop',{id:uid('r'),title,cost:c,cat:R.cat,lv:R.lv,createdAt:Date.now()});R={cat:R.cat,title:'',cost:'',lv:R.lv};document.activeElement.blur();toast('Added to the shop',title);render()}
  if(f.id==='customForm'){const title=$('cT').value.trim(),c=Math.round(+$('cC').value);if(!title||!(c>0))return;
@@ -647,10 +688,16 @@ function renderSheet(){const q=D.quests.find(x=>x.id===sheetId);if(!q||!q.items|
 }
 $('sheet').addEventListener('click',e=>{if(e.target.id==='sheet'||e.target.closest('[data-do=closesheet]'))closeSheet()});
 
+/* player names: asked on a new game and after a reset; shared by both phones */
+function askNames(){if(!$('names').hidden)return;$('nA').value=N?.doer||'';$('nB').value=N?.giver||'';$('names').hidden=false}
+$('nForm').addEventListener('submit',e=>{e.preventDefault();e.stopPropagation();const doer=$('nA').value.trim(),giver=$('nB').value.trim();if(!doer||!giver)return;
+ put('meta',{id:'names',doer:doer.slice(0,24),giver:giver.slice(0,24),at:Date.now()});$('names').hidden=true;toast('Game on',doer+' does the quests, '+giver+' sets them')});
+
 /* confirm popup */
-function confirmBox(title,text,ok,fn){$('mT').textContent=title;$('mS').textContent=text;$('mOk').textContent=ok;$('modal').hidden=false;$('mOk').onclick=()=>{$('modal').hidden=true;fn()};$('mNo').onclick=()=>{$('modal').hidden=true}}
-async function restart(){
+function confirmBox(title,text,ok,fn,extra){$('mT').textContent=title;$('mS').textContent=text;$('mX').innerHTML=extra||'';$('mOk').textContent=ok;$('modal').hidden=false;$('mOk').onclick=()=>{$('modal').hidden=true;fn()};$('mNo').onclick=()=>{$('modal').hidden=true}}
+async function restart(keep){
  const qs=[...D.quests],os=[...D.orders];
+ if(!keep)await del('meta','names');
  for(const q of qs)await del('quests',q.id);for(const o of os)await del('orders',o.id);
  seen=new Set();ls.set('sq-seen',[]);lastLvl=1;sheetShown.clear();selId=null;
  over('dead','Progress reset','Cash, XP and quests back to zero');render();

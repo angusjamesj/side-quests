@@ -233,3 +233,21 @@ body[data-view=places] .mapbox{height:clamp(240px,38vh,360px)}
 .bcard{position:absolute;z-index:510;left:max(4vw,14px);right:max(4vw,14px);bottom:16px;max-width:380px;background:var(--nav);color:#fff;border-top:4px solid var(--pink);padding:12px 48px 12px 16px;box-shadow:0 10px 30px #0007;display:grid;gap:2px;zoom:var(--ui)}
 .bcard[hidden]{display:none}.bcard b{font-size:20px;line-height:1.1}.bcard span{color:#b8bdd8;font-size:14px}.bcard .acts{margin-top:6px}
 .bcard .qx{top:4px}
+
+.names-in{display:grid;gap:8px;border-top-color:var(--pink)}.names-in label{font-weight:600;margin-top:6px}.names-in input{width:100%;font:inherit;font-size:16px;padding:11px 12px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+#mX{margin:4px 0 8px}
+.seg.seg3{grid-template-columns:1fr 1fr 1fr}.seg.seg3 button{font-size:14px}
+
+/* live directions */
+.navbar{position:absolute;z-index:520;left:12px;right:64px;top:12px;background:var(--nav);color:#fff;box-shadow:0 8px 24px #0007;border-top:4px solid #c45cff;zoom:var(--ui)}
+.navbar[hidden]{display:none}
+.nv-top{display:flex;gap:12px;align-items:center;padding:10px 12px}
+.nv-a{flex:none;width:48px;height:48px;display:grid;place-items:center;background:#c45cff;font-size:30px;line-height:1}
+.nv-top b{display:block;font-size:19px;line-height:1.15}.nv-top span{color:#b8bdd8;font-size:14px}
+.nv-bot{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:8px 12px;border-top:1px solid #ffffff1f;font-size:14px;color:#dfe2f2}
+.nv-bot b{color:#fff;font-family:Oswald,sans-serif;font-size:16px}
+.nv-mode{display:inline-grid;grid-template-columns:1fr 1fr;border:1px solid #ffffff30}.nv-mode button{min-height:36px;padding:0 10px;font-size:13px;background:none;color:#dfe2f2}
+.nv-end{min-height:36px;font-size:15px;padding:0 12px}
+body.navving .areatag{top:150px}
+body.navving .empty-map{display:none}
+.wpbtn{margin-top:10px;width:100%;background:#c45cff}
