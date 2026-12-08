@@ -81,6 +81,9 @@ function applyTheme(){
 }
 MQ.addEventListener?.('change',()=>{if(THEME.follow)applyTheme()});
 function applyUI(){document.documentElement.style.setProperty('--ui',UI/100)}
+/* keep the page scrollable past the bottom bar, whatever its real height (notch, UI size) */
+const navRO=new ResizeObserver(()=>document.documentElement.style.setProperty('--navh',document.querySelector('.bnav').getBoundingClientRect().height+'px'));
+navRO.observe(document.querySelector('.bnav'));
 /* Map place icons, drawn like the mission pins: dark badge, coloured ring and line icon */
 const PI={
  fuel:'M4 17V4h8v13M3 17h10M5.5 7h5M12 8h2l1.5 2v5a1 1 0 0 0 2 0V8l-2-2',

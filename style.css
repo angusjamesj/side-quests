@@ -68,7 +68,8 @@ header .wrap{display:flex;align-items:center;gap:10px 14px;padding-block:12px;fl
 .tab{flex:none;min-height:48px;padding:0 14px;background:none;color:var(--mut);font:600 17px Oswald,sans-serif;text-transform:uppercase;border-bottom:3px solid transparent}
 .tab[aria-selected=true]{color:var(--ink);border-color:var(--pink)}
 .tab .n{display:inline-block;min-width:20px;margin-inline-start:4px;background:var(--pink);color:#fff;font-size:12px;padding:1px 5px;border-radius:9px}
-main{padding-block:22px calc(110px + env(safe-area-inset-bottom))}
+main{padding-block:22px 24px}
+body{padding-bottom:calc(var(--navh,120px) + 20px)}
 h2{font-size:26px;margin:0 0 6px;line-height:1.1}
 h3{font-size:19px;margin:22px 0 8px}
 .sub{color:var(--mut);margin:0 0 16px;font-size:15px}
