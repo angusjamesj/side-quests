@@ -5,12 +5,11 @@ Everything here runs on your Mac. Do the parts in order; parts A to C only need 
 
 Your app details
 - Name: sideCOOP
-- Bundle ID / package name: com.angusjamesj.sidecoop
+- Bundle ID / package name: com.sidecoop.app
 - Price: 2.99
 - Privacy policy: https://side-quests-taupe.vercel.app/privacy.html
 - Support page: https://side-quests-taupe.vercel.app/support.html
 
-Before you submit, replace `SUPPORT_EMAIL` in privacy.html and support.html (in the main folder) with a real email address, and upload them to GitHub.
 
 ---
 
@@ -74,7 +73,7 @@ git push
 ## E. App Store listing (App Store Connect)
 
 1. **Apps → + → New App**: name `sideCOOP`, platform iOS, language English (Australia),
-   bundle ID `com.angusjamesj.sidecoop`, SKU `sidecoop`.
+   bundle ID `com.sidecoop.app`, SKU `sidecoop`.
 2. **Pricing and Availability**: choose 2.99 in your base currency, and the countries.
 3. **App Privacy**, answer that you collect:
    - *Location → Coarse location*: App Functionality, not linked to identity, not used for tracking
