@@ -1,6 +1,6 @@
-# Side Quests
+# sideCOOP
 
-Real-life side quests for two. Blaise posts quests on a real map, Angus completes them for cash, and the cash buys favours in the rewards shop.
+Real-life side quests, solo or with a partner. Set quests on a real map, earn cash, XP and hearts, and unlock rewards. The native iPhone and Android apps are in native/ (see native/LAUNCH-GUIDE.md).
 
 ## Files
 

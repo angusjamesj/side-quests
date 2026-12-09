@@ -284,3 +284,5 @@ body.navving .empty-map{display:none}
 @media(max-width:420px){.hearts{font-size:20px;margin-inline-start:6px}}
 
 .wallet{display:grid;justify-items:end;margin-inline-start:10px;gap:2px}.wallet .cash{margin:0}.wallet .hearts{margin:0;font-size:17px}
+
+.joinbox{text-align:left;display:grid;gap:6px}.joinbox label{font-weight:600}.joinbox input{width:100%;font:inherit;font-size:16px;padding:11px 12px;border:1px solid #ffffff40;background:#151829;color:#fff}

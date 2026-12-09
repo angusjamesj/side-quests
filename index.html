@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Side Quests</title>
+<title>sideCOOP</title>
 <meta name="theme-color" content="#232741">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Side Quests">
+<meta name="apple-mobile-web-app-title" content="sideCOOP">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -19,7 +19,7 @@
 
 <header>
   <div class="wrap">
-    <h1 class="logo hud">Side<span>Quests</span></h1>
+    <h1 class="logo hud">side<span>COOP</span></h1>
     <div class="lvl" title="Level"><span class="lvn hud">LVL <b id="lvl">1</b></span><span class="rank" id="rank">Errand Boy</span><div class="xpbar"><i id="xpfill"></i></div></div>
     <div class="wallet"><div class="cash hud" aria-live="polite" title="Cash">$<span id="cash">0</span></div><div class="hearts hud" id="heartBox" title="Hearts">♥ <span id="hearts">0</span></div></div>
     <div class="role" id="roleBox" role="group" aria-label="Who is using this phone?">
@@ -66,9 +66,10 @@
 
 <div class="setup" id="setup" hidden>
   <div class="setup-in">
-    <h2 class="logo hud">Side<span>Quests</span></h2>
-    <p>Real-life side quests for two. One of you starts a game, then sends the invite link to the other.</p>
+    <h2 class="logo hud">side<span>COOP</span></h2>
+    <p>Real-life side quests, solo or with someone you love. Set quests, earn cash and XP, and unlock rewards.</p>
     <button class="btn" id="newGame">Start a new game</button>
+    <div class="joinbox"><label for="joinCode">Join a game</label><div class="where"><input type="text" id="joinCode" placeholder="Game code" autocapitalize="off" autocomplete="off" spellcheck="false"><button class="btn ghost" id="joinBtn" style="color:#fff;border-color:#ffffff55">Join</button></div><p class="err" id="joinErr" hidden>That code doesn't look right. Check it with the other player.</p></div>
     <p class="hint">Got an invite link? Just open it on this phone.</p>
   </div>
 </div>

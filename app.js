@@ -73,12 +73,19 @@ const hasLL=o=>typeof o.lat==='number'&&typeof o.lng==='number';
 function km(a,b){const R=6371,r=x=>x*Math.PI/180,dl=r(b[0]-a[0]),dn=r(b[1]-a[1]);const h=Math.sin(dl/2)**2+Math.cos(r(a[0]))*Math.cos(r(b[0]))*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(h))}
 const fmtDist=k=>k<1?Math.round(k*1000/10)*10+' m':(k<10?k.toFixed(1):Math.round(k))+' km';
 
+/* ---------- native app bridge (only active inside the App Store / Play Store build) ---------- */
+const NATIVE=!!window.Capacitor?.isNativePlatform?.(),CP=window.Capacitor?.Plugins||{};
+const WEB_URL='https://side-quests-taupe.vercel.app/';
+const buzz=(s='MEDIUM')=>{try{CP.Haptics?.impact({style:s})?.catch?.(()=>{})}catch(e){}};
+function notify(title,body){if(!NATIVE||!CP.LocalNotifications)return;try{CP.LocalNotifications.schedule({notifications:[{id:Math.floor(Math.random()*2e9),title,body}]}).catch(()=>{})}catch(e){}}
+if(NATIVE){try{CP.LocalNotifications?.requestPermissions?.().catch(()=>{});CP.StatusBar?.setStyle?.({style:'DARK'}).catch(()=>{})}catch(e){}}
+
 /* ---------- game code (kept in the URL so a home-screen icon keeps it) ---------- */
 const params=new URLSearchParams(location.search);
 let game=params.get('g')||ls.get('sq-game',null);
 if(params.get('r')==='blaise'||params.get('r')==='angus')ls.set('sq-role',params.get('r'));
-if(game){ls.set('sq-game',game);history.replaceState(null,'',location.pathname+'?g='+encodeURIComponent(game))}
-const inviteLink=()=>location.origin+location.pathname+'?g='+encodeURIComponent(game)+'&r='+(role==='angus'?'blaise':'angus');
+if(game){ls.set('sq-game',game);if(!NATIVE)history.replaceState(null,'',location.pathname+'?g='+encodeURIComponent(game))}
+const inviteLink=()=>(NATIVE?WEB_URL:location.origin+location.pathname)+'?g='+encodeURIComponent(game)+'&r='+(role==='angus'?'blaise':'angus');
 
 /* ---------- state ---------- */
 let role=ls.get('sq-role','angus'),tab=null,screen='home',spicy=ls.get('sq-spicy',false);
@@ -89,7 +96,7 @@ const SOLO=()=>N?.mode==='solo';
 const NA=()=>N?.doer||'Player 1',NB=()=>SOLO()?'Future you':(N?.giver||'Player 2');
 /* Player 2's tab is locked behind their password. The device remembers an unlock until the password changes. */
 const DEV_HASH='b65e92543fe98568788953246cdcdb14238f065a596ef67baf3f1f050baad4a8';
-let DEV=ls.get('sq-dev',false),wantP2=new URLSearchParams(location.search).get('r')==='blaise';
+let DEV=!NATIVE&&ls.get('sq-dev',false),wantP2=new URLSearchParams(location.search).get('r')==='blaise';
 const canP2=()=>!SOLO()&&(DEV||(!!N?.pw&&ls.get('sq-unlock','')===N.pw));
 async function sha(t){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
 let THEME=ls.get('sq-theme',{follow:true,mode:'light'}),UI=ls.get('sq-ui',100),SHARE=ls.get('sq-share',true),lastShare=null;
@@ -422,7 +429,7 @@ function checkArea(){
  for(const q of openQ()){if(!hasLL(q))continue;const d=km(me,[q.lat,q.lng])*1000;if(d<bd){bd=d;best=q}}
  if(best&&bd<=AREA){
   if(!inArea||inArea.id!==best.id){setArea(best);toast('Mission area',best.title);warned=false;if(best.items?.length>1&&!sheetShown.has(best.id)){sheetShown.add(best.id);openSheet(best.id)}}
-  if(bd>=AREA-WARN&&!warned){warned=true;navigator.vibrate?.(200);$('areaTag').classList.add('warn');$('areaTag').textContent='Leaving mission area';}
+  if(bd>=AREA-WARN&&!warned){warned=true;navigator.vibrate?.(200);buzz('HEAVY');if(document.hidden)notify('Leaving mission area',best.title);$('areaTag').classList.add('warn');$('areaTag').textContent='Leaving mission area';}
   else if(bd<AREA-WARN-3&&warned){warned=false;$('areaTag').classList.remove('warn');$('areaTag').textContent='In mission area · '+best.title}
  }else if(inArea){const left=inArea;setArea(null);const still=openQ().some(q=>q.id===left.id);if(still)over('dead','Left mission area',left.title+' is still open')}
 }
@@ -436,7 +443,7 @@ function startLocate(){
   if(!meMarker){const el=document.createElement('div');el.className='me';el.style.zIndex=5;meMarker=new ML.Marker({element:el}).setLngLat([me[1],me[0]]).addTo(map)}else meMarker.setLngLat([me[1],me[0]]);
   if(first&&!fitted)go(me,15);
   renderCard();checkArea();shareLoc();if(NAV.qid)navTick();
- },e=>{$('locate').classList.remove('on');toast('Location is off','Allow location for Side Quests in Settings')},{enableHighAccuracy:true,maximumAge:3000});
+ },e=>{$('locate').classList.remove('on');toast('Location is off','Allow location for sideCOOP in Settings')},{enableHighAccuracy:true,maximumAge:3000});
 }
 $('locate').onclick=()=>{NAV.follow=true;if(me)go(me,16);else startLocate()};
 function set3d(on){TILT=on;ls.set('sq-3d',on);map.easeTo({pitch:on?55:0,duration:700});$('tilt').textContent=on?'2D':'3D'}
@@ -480,10 +487,12 @@ function setSync(t){$('sync').innerHTML=`<span>${esc(t)}</span>${game&&!SOLO()?`
 async function connect(){
  if(!firebaseConfig){store=local;metaLoaded=true;D={quests:[],orders:[],shop:[],places:[],presence:[],meta:[],...ls.get('sq-local-'+game,{})};setSync('Test mode: saved on this phone only');onData();return}
  setSync('Connecting…');
- const V='10.12.2',base=`https://www.gstatic.com/firebasejs/${V}/`;
- const [{initializeApp},{getAuth,signInAnonymously},fs]=await Promise.all([import(base+'firebase-app.js'),import(base+'firebase-auth.js'),import(base+'firebase-firestore.js')]);
+ const V='10.12.2',base=NATIVE?new URL('vendor/firebase/',location.href).href:`https://www.gstatic.com/firebasejs/${V}/`; // the app ships its own copy
+ const [{initializeApp},authMod,fs]=await Promise.all([import(base+'firebase-app.js'),import(base+'firebase-auth.js'),import(base+'firebase-firestore.js')]);
  const app=initializeApp(firebaseConfig);
- await signInAnonymously(getAuth(app));
+ // inside the native app, skip the browser popup helpers Firebase Auth loads by default (they stall in iOS web views)
+ const auth=NATIVE?authMod.initializeAuth(app,{persistence:authMod.indexedDBLocalPersistence}):authMod.getAuth(app);
+ await authMod.signInAnonymously(auth);
  const db=fs.initializeFirestore(app,{localCache:fs.persistentLocalCache()});
  const col=c=>fs.collection(db,'games',game,c);
  store={
@@ -517,8 +526,8 @@ function onData(){
    if(was&&was!==o.status&&role==='angus'){if(o.status==='delivered')toast('Favour delivered',o.title);if(o.status==='declined')toast('Favour declined, refunded',o.title)}}
  }
  if(role==='angus'){const fresh=D.quests.filter(q=>q.status==='new'&&!seen.has(q.id));
-  if(fresh.length){const q=fresh.sort((a,b)=>b.createdAt-a.createdAt)[0];toast('New quest',q.title+' · '+money(pay(q)));selId=q.id;fresh.forEach(f=>seen.add(f.id));ls.set('sq-seen',[...seen]);if(hasLL(q))go([q.lat,q.lng],15)}}
- const n=D.quests.filter(q=>q.status==='new').length;document.title=(role==='angus'&&n?`(${n}) `:'')+'Side Quests';
+  if(fresh.length){const q=fresh.sort((a,b)=>b.createdAt-a.createdAt)[0];toast('New quest',q.title+' · '+money(pay(q)));if(document.hidden)notify('New quest from '+NB(),q.title+' · '+money(pay(q)));buzz('HEAVY');selId=q.id;fresh.forEach(f=>seen.add(f.id));ls.set('sq-seen',[...seen]);if(hasLL(q))go([q.lat,q.lng],15)}}
+ const n=D.quests.filter(q=>q.status==='new').length;document.title=(role==='angus'&&n?`(${n}) `:'')+'sideCOOP';
  prev=now;render();checkArea();if(NAV.qid&&!navQuest())endNav();else if(NAV.qid&&role==='angus'&&!NAV.route)navTick(true);
 }
 
@@ -696,7 +705,7 @@ function helpHTML(){const A=esc(NA()),B=esc(NB()),solo=SOLO();const H=(t,b)=>`<d
  const cash=H('Cash, XP and levels',`<ul><li>Each completed quest pays its cash and gives XP equal to the pay plus 5.</li><li>There are 10 levels, from Errand Boy to Main Character. Higher levels unlock better rewards.</li><li>A failed quest costs a quarter of its pay. XP is never taken away.</li>${solo?'':`<li><b>Hearts</b> (♥) are a second currency. ${B} gives 0–3 hearts on each quest, and Romance rewards cost hearts as well as cash.</li>`}</ul>`);
  const settings=H('Settings',`<ul><li><b>Game mode</b>: 1 player or 2 players. Progress stays when you switch.</li><li><b>UI size</b>, <b>Theme</b> (light, dark or follow the phone), <b>Map style</b> (Default, Desert or Midnight) and <b>3D buildings</b> (solid or see-through).</li>${solo?'':`<li><b>${B}'s tab</b>: unlock or lock it on this phone.</li><li><b>Location sharing</b> (${A} only): shows ${B} your street and suburb, never your exact spot.</li>`}<li><b>Restart progress</b>: clears quests, rewards, cash and XP. You can keep or change the names and mode.</li></ul>`);
  const trouble=H('Troubleshooting',`<ul><li><b>Map or location not working</b>: allow location for Safari or the app in your phone's Settings.</li>${solo?'':`<li><b>Changes not showing on the other phone</b>: check the top says <b>Synced with both phones</b>, then reopen the app.</li><li><b>Forgot ${B}'s password</b>: restart progress (you can keep the names), then set a new one.</li>`}<li><b>Lost your game after adding to home screen</b>: open the invite link again from inside the home-screen app.</li><li>Location, directions and mission areas only work while the app is open.</li></ul>`);
- const setup=H('Getting set up',`<ol><li>Open the app in <b>Safari</b> (iPhone) or <b>Chrome</b> (Android) and tap <b>Start a new game</b>.</li><li>Choose <b>1 player</b> or <b>2 players</b> and enter the names.${solo?'':` In 2 players, ${B} also picks a password that locks their tab.`}</li><li>Add it to your home screen: Share → <b>Add to Home Screen</b> on iPhone, or ⋮ → <b>Install app</b> on Android. Use that icon from then on.</li>${solo?'':`<li>Tap <b>Invite</b> at the top and send the link. ${B} opens it on their phone and enters their password once.</li>`}<li>Tap ◎ on the map and allow location.</li></ol>`);
+ const setup=H('Getting set up',`<ol><li>Open the app in <b>Safari</b> (iPhone) or <b>Chrome</b> (Android) and tap <b>Start a new game</b>.</li><li>Choose <b>1 player</b> or <b>2 players</b> and enter the names.${solo?'':` In 2 players, ${B} also picks a password that locks their tab.`}</li><li>Add it to your home screen: Share → <b>Add to Home Screen</b> on iPhone, or ⋮ → <b>Install app</b> on Android. Use that icon from then on.</li>${solo?'':`<li>Tap <b>Invite</b> at the top and send the link, or give ${B} the game code from Settings to enter under <b>Join a game</b>. They enter their password once.</li>`}<li>Tap ◎ on the map and allow location.</li></ol>`);
  if(solo)return setup+H('Playing solo',`<ul><li><b>New quest</b>: pick from the list or write your own, set the pay and choose where. It goes straight into your quest log.</li><li><b>Shopping list</b>: add items and pick the shop. The checklist pops up when you get there.</li><li>Tap <b>Complete quest</b> when it's done, or <b>Give up</b> if you won't get to it.</li><li><b>Shop</b>: spend your cash on rewards for yourself, or add your own rewards and pick the level they unlock at.</li><li><b>My rewards</b>: tick a reward off as claimed once you've enjoyed it.</li><li><b>Set waypoint</b> gives you live directions to a quest.</li></ul>`)+map+cash+settings+trouble;
  return setup
  +H(`For ${B}: setting quests`,`<ul><li>Your tab is locked with your password. ${A} can only see it if you tell them.</li><li><b>Post a quest</b>: pick one from the list or write your own, add a note, set the pay and choose where. The building there turns purple.</li><li><b>Shopping list</b>: type each item and pick the shop. ${A} gets a checklist that pops up when they reach the shop.</li><li><b>My quests</b>: mark a quest <b>failed</b> if it wasn't done properly (${A} loses a quarter of the pay), or cancel it.</li><li><b>Favours to deliver</b>: tick off rewards ${A} has bought, or decline one to refund it.</li><li><b>Shop</b> (bottom bar): add your own rewards and choose the level they unlock at.</li></ul>`)
@@ -723,12 +732,15 @@ function vSettings(){
    <p class="hint">See-through lets you spot streets and pins behind tall buildings.</p></div>
   ${!SOLO()?'<div class="srow"><span class="lbl">Invite</span><button class="btn ghost" id="invite2">Send the invite link again</button></div>':''}
   <div class="srow help"><span class="lbl">Help</span>${helpHTML()}</div>
-  <div class="srow"><span class="lbl">Developer test mode</span>${DEV?`<p class="hint">On. Both tabs are open on this phone.</p><button class="btn ghost" data-do="devoff">Turn off</button>`
-   :`<div class="where"><input type="password" id="devP" placeholder="Developer password" autocomplete="off"><button class="btn ghost" data-do="devon">Turn on</button></div><p class="err" id="devErr" hidden>That password isn't right.</p>`}</div>
+  ${NATIVE?'':`<div class="srow"><span class="lbl">Developer test mode</span>${DEV?`<p class="hint">On. Both tabs are open on this phone.</p><button class="btn ghost" data-do="devoff">Turn off</button>`
+   :`<div class="where"><input type="password" id="devP" placeholder="Developer password" autocomplete="off"><button class="btn ghost" data-do="devon">Turn on</button></div><p class="err" id="devErr" hidden>That password isn't right.</p>`}</div>`}
+  ${!SOLO()?`<div class="srow"><span class="lbl">Game code</span><p class="hint">The other player can enter this under <b>Join a game</b>.</p><div class="where"><input type="text" readonly value="${esc(game||'')}" id="codeBox"><button class="btn ghost" data-do="copycode">Copy</button></div></div>`:''}
+  <div class="srow"><span class="lbl">Privacy</span><p class="hint"><a href="${WEB_URL}privacy.html" target="_blank" rel="noopener">Privacy policy</a> · <a href="${WEB_URL}support.html" target="_blank" rel="noopener">Help and support</a></p></div>
+  <div class="srow danger"><span class="lbl">Delete my data</span><p class="hint">Permanently deletes this game: quests, rewards, places, names and location${SOLO()?'':', for both players'}. Then the app starts fresh.</p><button class="btn red" data-do="wipe">Delete my data</button></div>
   <div class="srow danger"><span class="lbl">Restart progress</span><p class="hint">Deletes every quest and favour, and resets cash and XP to zero for both of you. Saved places and shop items stay.</p><button class="btn red" data-do="restart">Restart progress</button></div>
  </div>`;
 }
-const TYPING=['rH','devP','fT','fN','fQ','fM','rT','rC','cT','cC','pN','pQ','sT','sI','sN','sM','uiS'];
+const TYPING=['codeBox','joinCode','rH','devP','fT','fN','fQ','fM','rT','rC','cT','cC','pN','pQ','sT','sI','sN','sM','uiS'];
 function render(force){
  const L=ledger();$('lvl').textContent=L.lvl;$('rank').textContent=L.rank;$('xpfill').style.width=L.pct+'%';
  if(store&&lastLvl!==null&&L.lvl>lastLvl&&role==='angus')setTimeout(()=>over('pass','Level up','Level '+L.lvl+' · '+L.rank+' · New rewards unlocked'),2600);
@@ -763,7 +775,7 @@ async function doFind(){grab();const q=F.q.trim();if(!q)return;toast('Searching�
 
 document.addEventListener('click',async e=>{
  if(e.target.closest('#invite')){const link=inviteLink();
-  try{if(navigator.share)await navigator.share({title:'Side Quests',text:'Join my Side Quests game',url:link});else{await navigator.clipboard.writeText(link);toast('Invite link copied','Send it to '+(role==='angus'?NB():NA()))}}catch(x){}return}
+  try{if(navigator.share)await navigator.share({title:'sideCOOP',text:'Join my sideCOOP game. In the app, tap Join a game and enter code '+game+', or open this link:',url:link});else{await navigator.clipboard.writeText(link);toast('Invite link copied','Send it to '+(role==='angus'?NB():NA()))}}catch(x){}return}
  const sc=e.target.closest('button[data-screen]');if(sc){grab();pgrab();sgrab();screen=sc.dataset.screen;picking=null;$('pickHint').hidden=true;document.activeElement?.blur?.();render(true);window.scrollTo({top:0});return}
  if(e.target.closest('#invite2')){$('invite')?.click();return}
  const gm=e.target.closest('[data-gmode]');if(gm){const m=gm.dataset.gmode;if(m==='solo'&&!SOLO()){confirmBox('Switch to 1 player?','You\'ll set your own quests and the shop switches to self-rewards. Open quests and progress stay.','Switch',()=>{put('meta',{...N,mode:'solo'});setRole('angus')})}
@@ -792,6 +804,8 @@ document.addEventListener('click',async e=>{
  if(d==='closecard'){selId=null;render();return}
  if(d==='closepoi'){closePoi();return}
  if(d==='unlock'){openLock();return}
+ if(d==='copycode'){try{await navigator.clipboard.writeText(game);toast('Copied',game)}catch(x){$('codeBox').select()}return}
+ if(d==='wipe'){confirmBox('Delete all data?','This permanently deletes the whole game'+(SOLO()?'':' for both players')+' and can\'t be undone.','Delete everything',wipeAll);return}
  if(d==='relock'){ls.set('sq-unlock','');setRole('angus');toast('Locked',NB()+"'s tab needs the password again");return}
  if(d==='devon'){const h=await sha($('devP').value);if(h===DEV_HASH){DEV=true;ls.set('sq-dev',true);toast('Developer mode on','Both tabs are open on this phone');render()}else $('devErr').hidden=false;return}
  if(d==='devoff'){DEV=false;ls.set('sq-dev',false);if(!canP2())setRole('angus');render();return}
@@ -801,17 +815,17 @@ document.addEventListener('click',async e=>{
  if(d==='restart'){confirmBox('Restart progress?','This deletes every quest and reward, and resets cash and XP to zero. Player 2 will need to set a new password. It can\'t be undone.','Restart',()=>restart($('keepNames').checked),`<label class="tick"><input type="checkbox" id="keepNames" checked> Keep the current names and game mode</label>`);return}
  if(d==='find'){doFind();return}
  if(d==='droppin'){grab();picking='quest';$('pickHint').hidden=false;window.scrollTo({top:0,behavior:'smooth'});return}
- if(d==='here'){grab();navigator.geolocation?.getCurrentPosition(async p=>{const la=+p.coords.latitude.toFixed(6),ln=+p.coords.longitude.toFixed(6);go([la,ln],16);setQuestSpot(la,ln,'Current location');const n=await reverse(la,ln);if(n&&F.lat===la){F.place=n;render()}},()=>toast('Location is off','Allow location for Side Quests in Settings'));return}
+ if(d==='here'){grab();navigator.geolocation?.getCurrentPosition(async p=>{const la=+p.coords.latitude.toFixed(6),ln=+p.coords.longitude.toFixed(6);go([la,ln],16);setQuestSpot(la,ln,'Current location');const n=await reverse(la,ln);if(n&&F.lat===la){F.place=n;render()}},()=>toast('Location is off','Allow location for sideCOOP in Settings'));return}
  if(d==='pfind'){pgrab();const q=P.q.trim();if(!q)return;toast('Searching…',q);try{P.results=await search(q);if(!P.results.length)toast('Nothing found','Try a street name or suburb')}catch(x){toast('Search failed','Check your connection')}render();return}
  if(d==='pdrop'){pgrab();picking='place';$('pickHint').hidden=false;window.scrollTo({top:0,behavior:'smooth'});return}
- if(d==='phere'){pgrab();if(me){P.lat=+me[0].toFixed(6);P.lng=+me[1].toFixed(6);go(me,16);render()}else navigator.geolocation?.getCurrentPosition(p=>{P.lat=+p.coords.latitude.toFixed(6);P.lng=+p.coords.longitude.toFixed(6);go([P.lat,P.lng],16);render()},()=>toast('Location is off','Allow location for Side Quests in Settings'));return}
+ if(d==='phere'){pgrab();if(me){P.lat=+me[0].toFixed(6);P.lng=+me[1].toFixed(6);go(me,16);render()}else navigator.geolocation?.getCurrentPosition(p=>{P.lat=+p.coords.latitude.toFixed(6);P.lng=+p.coords.longitude.toFixed(6);go([P.lat,P.lng],16);render()},()=>toast('Location is off','Allow location for sideCOOP in Settings'));return}
  if(d==='pclear'){pgrab();P.lat=P.lng=null;render();return}
  if(d==='clearplace'){grab();F.lat=F.lng=null;F.bld=null;F.place='';F.q='';render();return}
  if(d==='buy'){const it=allShop().find(x=>x.id===b.closest('[data-shop]').dataset.shop);const LL=ledger();if(!it||LL.bal<it.cost||LL.lvl<(it.lv||1)||LL.hearts<(+it.hearts||0))return;
   put('orders',{id:uid('o'),title:it.title,cat:it.cat,cost:+it.cost,hearts:+it.hearts||0,status:'pending',createdAt:Date.now()});over('buy',SOLO()?'Reward unlocked':'Favour unlocked',it.title+' · −'+money(it.cost)+(it.hearts?' · −'+H(it.hearts):''));return}
  const row=b.closest('.item');if(!row)return;const k=row.dataset.k,id=row.dataset.id;const o=D[k].find(x=>x.id===id);if(!o)return;
  if(d==='accept'){patch(k,id,{status:'active'});toast('Quest accepted',o.title)}
- if(d==='pass'){closeSheet();patch(k,id,{status:'done',doneAt:Date.now()});over('pass','Quest complete','+'+money(pay(o))+'  ·  +'+xpOf(o)+' XP'+(!SOLO()&&heartsOf(o)?'  ·  +'+H(heartsOf(o)):''))}
+ if(d==='pass'){closeSheet();patch(k,id,{status:'done',doneAt:Date.now()});buzz('HEAVY');over('pass','Quest complete','+'+money(pay(o))+'  ·  +'+xpOf(o)+' XP'+(!SOLO()&&heartsOf(o)?'  ·  +'+H(heartsOf(o)):''))}
  if(d==='waste'){patch(k,id,{status:'wasted',doneAt:Date.now()});over('dead','Quest failed',o.title)}
  if(d==='deliver'){patch(k,id,{status:'delivered',doneAt:Date.now()});toast('Delivered',o.title)}
  if(d==='decline'){if(b.dataset.sure){patch(k,id,{status:'declined'});toast('Declined and refunded',o.title)}else{b.dataset.sure=1;b.textContent='Tap again to decline'}}
@@ -896,6 +910,11 @@ $('lockNo').onclick=()=>{$('lock').hidden=true};
 
 /* confirm popup */
 function confirmBox(title,text,ok,fn,extra){$('mT').textContent=title;$('mS').textContent=text;$('mX').innerHTML=extra||'';$('mOk').textContent=ok;$('modal').hidden=false;$('mOk').onclick=()=>{$('modal').hidden=true;fn()};$('mNo').onclick=()=>{$('modal').hidden=true}}
+async function wipeAll(){
+ for(const c of ['quests','orders','shop','places','presence','meta'])for(const x of [...D[c]])await del(c,x.id);
+ try{Object.keys(localStorage).filter(k=>k.startsWith('sq-')).forEach(k=>localStorage.removeItem(k))}catch(e){}
+ location.href=NATIVE?location.pathname:location.pathname;
+}
 async function restart(keep){
  const qs=[...D.quests],os=[...D.orders];
  if(!keep)await del('meta','names');else if(N)await put('meta',{...N,pw:null});
@@ -921,9 +940,11 @@ $('over').onclick=()=>$('over').hidden=true;
 let tt;function toast(t,s){const b=$('toastBox');b.innerHTML=`<div class="toast hud"><b>${esc(t)}</b>${esc(s)}</div>`;clearTimeout(tt);tt=setTimeout(()=>b.innerHTML='',3500)}
 
 /* ---------- start ---------- */
+$('joinBtn').onclick=()=>{const c=$('joinCode').value.trim().toLowerCase().replace(/[^a-z0-9]/g,'');if(c.length<16){$('joinErr').hidden=false;return}
+ game=c;ls.set('sq-game',game);ls.set('sq-role','blaise');wantP2=true;if(!NATIVE)history.replaceState(null,'',location.pathname+'?g='+game);$('setup').hidden=true;boot()};
 $('newGame').onclick=()=>{
  const a=new Uint8Array(18);crypto.getRandomValues(a);game=Array.from(a,x=>'abcdefghijkmnpqrstuvwxyz23456789'[x%32]).join('');
- ls.set('sq-game',game);history.replaceState(null,'',location.pathname+'?g='+game);$('setup').hidden=true;boot();
+ ls.set('sq-game',game);if(!NATIVE)history.replaceState(null,'',location.pathname+'?g='+game);$('setup').hidden=true;boot();
  setTimeout(()=>toast('Game created','Tap "Invite" up top to send the link'),400);
 };
 function boot(){setRole(role);connect().catch(e=>{setSync('Couldn\'t connect: '+(e&&e.message||'check your connection'))})}
